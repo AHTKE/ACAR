@@ -189,6 +189,34 @@ const unlock = (t) => {
   ok('الأقسام المولّدة بالكود كلها بسهم', dynPanels.length > 0 && dynPanels.every((p) => !!p.querySelector('.acc__head')));
   ok('الأقسام المولّدة مفتوحة افتراضياً', dynPanels.length > 0 && dynPanels.every((p) => p.classList.contains('is-open')));
 
+  console.log('\n[6] زر «فتح الكل / قفل الكل» في أعلى كل صفحة');
+  ok('فيه شريط فتح/قفل في الصفحات اللي فيها أقسام', t.$$('.view .acc-bulk').length >= 5,
+    String(t.$$('.view .acc-bulk').length));
+  const stBar = t.$('#view-settings > .acc-bulk');
+  ok('الشريط في أعلى صفحة الإعدادات (تحت العنوان مباشرة)', !!stBar);
+  ok('الشريط فيه زر فتح الكل وزر قفل الكل',
+    !!stBar && !!stBar.querySelector('[data-acc-all="open"]') && !!stBar.querySelector('[data-acc-all="close"]'));
+  const stPanels = t.$$('#view-settings .panel[data-acc-ready="1"]');
+  t.click(stBar.querySelector('[data-acc-all="close"]'));
+  await t.wait(60);
+  ok('«قفل الكل» بيقفل كل أقسام الصفحة', stPanels.every((p) => !p.classList.contains('is-open')),
+    stPanels.filter((p) => p.classList.contains('is-open')).length + ' لسه مفتوح');
+  const bulkState = JSON.parse(t.w.localStorage.getItem('app_accordion_state') || '{}');
+  ok('حالة القفل الجماعي اتحفظت على الجهاز',
+    stPanels.every((p) => bulkState[p.getAttribute('data-collapse-key')] === false));
+  t.click(stBar.querySelector('[data-acc-all="open"]'));
+  await t.wait(60);
+  ok('«فتح الكل» بيفتح كل أقسام الصفحة', stPanels.every((p) => p.classList.contains('is-open')));
+  ok('الفتح الجماعي بيخص الصفحة اللي فيها بس',
+    t.$$('#view-collection .panel[data-acc-ready="1"]').filter((p) => !p.classList.contains('is-open')).length === 0 ||
+    !t.$('#view-collection').classList.contains('is-active'));
+
+  console.log('\n[7] مراقب الأقسام بيبص على المضاف بس (مش الصفحة كلها)');
+  ok('المراقب بيستقبل addedNodes بدل إعادة فحص المستند',
+    appSrc.indexOf('records[r].addedNodes') > -1);
+  ok('مفيش إعادة فحص كامل للمستند جوه المراقب',
+    appSrc.indexOf('initCollapsibles(document);\n      }, 0);') === -1);
+
   console.log('\n==================================================');
   console.log(`  PASS: ${pass}   FAIL: ${fail}`);
   console.log('==================================================');

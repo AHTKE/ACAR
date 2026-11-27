@@ -169,6 +169,30 @@ const unlock = (t) => {
     return !!n && !n.hidden && n.textContent.indexOf('أكتوبر 2026') > -1;
   })());
 
+  console.log('\n[6] كروت الشهور جوه تفاصيل العميل في صفحة التحصيل');
+  t.click(t.$('[data-go="collection"]'));
+  await t.wait(150);
+  if (!t.$('#collectTbody .collection-detail')) {
+    t.click(t.$('.collection-row[data-idx="0"]'));
+    await t.wait(120);
+  }
+  const detCards = t.$$('#collectTbody .collection-detail .month-card[data-month-pay]');
+  ok('كل شهر في تفاصيل العميل بقى زرار', detCards.length === 6, 'cards=' + detCards.length);
+  ok('الكروت مربوطة بصفحة التحصيل (مش ملف العميل)',
+    detCards.length > 0 && detCards.every((c) => c.getAttribute('data-month-scope') === 'collection'));
+  const futureCard = t.$('#collectTbody .collection-detail [data-month-pay="2027-02"]');
+  ok('كارت شهر مستقبلي موجود', !!futureCard);
+  if (futureCard) t.click(futureCard);
+  await t.wait(150);
+  const df = t.$('#mainCollectForm');
+  ok('الضغط على شهر مستقبلي جهّز نموذج التحصيل بيه', !!df && df.elements.month.value === '2027-02',
+    df ? df.elements.month.value : '—');
+  ok('خانة المبلغ لسه فاضية بعد اختيار الشهر', !!df && df.elements.amount.value === '');
+  ok('ملاحظة الشهر المختار ظاهرة', (function () {
+    const n = df && df.querySelector('[data-pick-month-note]');
+    return !!n && !n.hidden && n.textContent.indexOf('فبراير 2027') > -1;
+  })(), df ? (df.querySelector('[data-pick-month-note]') || {}).textContent : '—');
+
   ok('لا أخطاء في نهاية الاختبار', t.errs.length === 0, t.errs.join(' | '));
 
   console.log('\n==================================================');

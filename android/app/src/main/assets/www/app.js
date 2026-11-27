@@ -3262,6 +3262,24 @@
     return null;
   }
 
+  /* رأس القسم المباشر (مش رأس قسم متداخل جوّه جسمه) */
+  function accHeadChild(panel) {
+    var kids = panel.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].classList && kids[i].classList.contains('acc__head')) return kids[i];
+    }
+    return null;
+  }
+
+  function accDirectChild(parent, cls) {
+    if (!parent || !parent.children) return null;
+    var kids = parent.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].classList && kids[i].classList.contains(cls)) return kids[i];
+    }
+    return null;
+  }
+
   /* مفتاح ثابت لكل لوحة (id لو موجود، وإلا المسار جوه الصفحة) عشان الحالة
      المحفوظة ترجع لنفس القسم بعد أي إعادة رسم أو ترتيب. */
   function accKeyFor(panel) {
@@ -3288,10 +3306,25 @@
   function accOpenPanel(panel, open) {
     if (!panel || !panel.classList) return;
     panel.classList.toggle('is-open', !!open);
-    var head = panel.querySelector('.acc__head');
+    var head = accHeadChild(panel);
     if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
     var key = panel.getAttribute('data-collapse-key');
     if (key) { var st = accState(); st[key] = !!open; saveAccState(st); }
+  }
+
+  /* شريط «فتح الكل / قفل الكل» في أعلى كل صفحة فيها أقسام قابلة للطي.
+     بيتحط مرة واحدة لكل صفحة تحت العنوان مباشرة. */
+  function accMountBar(view) {
+    if (!view || !view.children || accDirectChild(view, 'acc-bulk')) return;
+    if (!view.querySelector('.panel[data-acc-ready="1"]')) return;
+    var bar = document.createElement('div');
+    bar.className = 'acc-bulk';
+    bar.innerHTML =
+      '<span class="acc-bulk__label">أقسام الصفحة</span>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-acc-all="open">فتح الكل</button>' +
+      '<button type="button" class="btn btn--ghost btn--sm" data-acc-all="close">قفل الكل</button>';
+    var head = accDirectChild(view, 'page-head');
+    view.insertBefore(bar, head ? head.nextSibling : view.firstChild);
   }
 
   /* كل لوحة (.panel) في التطبيق بتاخد سهم طي/فتح تلقائي:
@@ -3300,9 +3333,19 @@
      - عشان تمنع سهم قسري: data-collapse="off" أو data-acc-skip. */
   function initCollapsibles(scope) {
     var root = scope || document;
-    var nodes = root.querySelectorAll('.panel, [data-collapse]');
+    if (!root || !root.querySelectorAll) return;
+    /* العنصر نفسه لو هو قسم + كل الأقسام اللي جوّه (querySelectorAll مش بتشمل الجذر) */
+    var nodes = [];
+    if (root.nodeType === 1 && root.matches && root.matches('.panel, [data-collapse]')) nodes.push(root);
+    Array.prototype.push.apply(nodes, root.querySelectorAll('.panel, [data-collapse]'));
+    if (!nodes.length) return;
+    var st = accState();          /* قراءة واحدة للحالة بدل قراءة لكل قسم */
+    var views = [];
     Array.prototype.forEach.call(nodes, function (panel) {
-      if (!panel || !panel.getAttribute || panel.getAttribute('data-acc-ready') === '1') return;
+      if (!panel || !panel.getAttribute) return;
+      var view = panel.closest ? panel.closest('.view') : null;
+      if (view && views.indexOf(view) < 0) views.push(view);
+      if (panel.getAttribute('data-acc-ready') === '1') return;
       var mode = panel.getAttribute('data-collapse');
       if (mode === 'off' || panel.getAttribute('data-acc-skip') !== null) return;
       var titleEl = accTitleChild(panel);
@@ -3334,13 +3377,13 @@
         '<span class="acc__chev"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-arrow"/></svg></span>';
       panel.appendChild(head);
       panel.appendChild(body);
-      var st = accState();
       var openAttr = panel.getAttribute('data-collapse-open');
       var defaultOpen = mode === 'auto' ? openAttr !== '0' : openAttr === '1';
       var open = Object.prototype.hasOwnProperty.call(st, key) ? !!st[key] : defaultOpen;
       panel.classList.toggle('is-open', open);
       head.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
+    views.forEach(accMountBar);
   }
 
   document.addEventListener('click', function (e) {
@@ -3352,20 +3395,57 @@
     accOpenPanel(panel, !panel.classList.contains('is-open'));
   });
 
+  /* فتح الكل / قفل الكل لصفحة واحدة */
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('[data-acc-all]') : null;
+    if (!btn) return;
+    var view = btn.closest('.view');
+    if (!view) return;
+    var open = btn.getAttribute('data-acc-all') === 'open';
+    var st = accState();
+    Array.prototype.forEach.call(view.querySelectorAll('.panel[data-acc-ready="1"]'), function (panel) {
+      panel.classList.toggle('is-open', open);
+      var head = accHeadChild(panel);
+      if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+      var key = panel.getAttribute('data-collapse-key');
+      if (key) st[key] = open;
+    });
+    saveAccState(st);
+    toast(open ? 'تم فتح كل الأقسام ✓' : 'تم قفل كل الأقسام ✓');
+  });
+
   safeRun(function () { initCollapsibles(document); }, 'الأقسام القابلة للطي');
 
   /* أي قسم بيتولد بالكود بعد كده (صفحة التفاصيل، بروفايلات، جداول) بياخد
-     سهمه تلقائي كمان — عشان ما يبقاش فيه قسم بدون طي في أي صفحة. */
+     سهمه تلقائي. المراقب بيبص على العناصر المضافة بس — مش بيعيد فحص
+     الصفحة كلها — فالصفحات الكبيرة ما بتتقلش، والتغييرات اللي بيعملها
+     initCollapsibles نفسه مش بتشغّل دورة تانية. */
   safeRun(function () {
     if (typeof MutationObserver === 'undefined' || !document.body) return;
-    var pending = false;
-    var mo = new MutationObserver(function () {
-      if (pending) return;
-      pending = true;
-      setTimeout(function () {
-        pending = false;
-        initCollapsibles(document);
-      }, 0);
+    var queue = [], timer = null;
+    function flush() {
+      timer = null;
+      var roots = queue;
+      queue = [];
+      roots.forEach(function (root) {
+        if (!root || root.isConnected === false) return;
+        try { initCollapsibles(root); } catch (e) {}
+      });
+    }
+    var mo = new MutationObserver(function (records) {
+      for (var r = 0; r < records.length; r++) {
+        var added = records[r].addedNodes;
+        for (var i = 0; i < added.length; i++) {
+          var n = added[i];
+          if (!n || n.nodeType !== 1) continue;
+          var hit = (n.matches && n.matches('.panel, [data-collapse]')) ||
+            (n.querySelector && n.querySelector('.panel:not([data-acc-ready]), [data-collapse]:not([data-acc-ready])'));
+          if (!hit) continue;
+          if (queue.indexOf(n) < 0) queue.push(n);
+        }
+      }
+      if (!queue.length || timer) return;
+      timer = setTimeout(flush, 0);
     });
     mo.observe(document.body, { childList: true, subtree: true });
   }, 'مراقب الأقسام الجديدة');
@@ -3472,7 +3552,7 @@
       '<div class="progress-label"><span>نسبة السداد: ' + pct + '%</span>' +
         '<span>قيمة القسط: ' + (customerInstallmentText(c, d) || '—') + '</span></div>' +
 
-      planDetailHTML(c) +
+      planDetailHTML(c, idx, 'collection') +
 
       '<form class="form" id="mainCollectForm" data-idx="' + idx + '" novalidate>' +
         '<p class="collect-edit-note" data-edit-note hidden></p>' +
