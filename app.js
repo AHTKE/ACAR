@@ -297,6 +297,7 @@
     var status = $('#statusSection');
     if (status) status.textContent = SECTION_NAMES[id] || '';
     document.title = (SECTION_NAMES[id] ? SECTION_NAMES[id] + ' — ' : '') + 'WorkFlow';
+    try { syncSidebar(id); } catch (eNav) {}
     /* كل عملية رسم مُغلّفة بـ try: لو قسم واحد فشل لأي سبب (بيانات تالفة مثلاً)
        باقي الأقسام بتتعرض عادي وبيظهر تنبيه بدل الشاشة الفاضية. */
     var renderFailed = [];
@@ -486,6 +487,9 @@
     if (lockA) lockA.textContent = locked;
     refreshLockBadges();
     try { renderOverdueBell(); } catch (eBell) {}
+    try { renderHomeDashboard(); } catch (eDash) {
+      try { console.error('فشل رسم لوحة التحكم: ' + (eDash && eDash.stack ? eDash.stack : eDash)); } catch (e3) {}
+    }
   }
 
   /* ---------- جرس تنبيهات التحصيل ---------- */
@@ -599,10 +603,12 @@
 
   /* تحديث علامات القفل على بطاقات الرئيسية والأقسام حسب إعدادات الأدمن */
   function refreshLockBadges() {
-    $$('.card[data-go]').forEach(function (card) {
+    $$('.card[data-go], .navlink[data-go]').forEach(function (card) {
       var id = card.getAttribute('data-go');
       var locked = isSectionLocked(id);
-      card.classList.toggle('card--locked', !!locked);
+      var isNav = card.classList.contains('navlink');
+      card.classList.toggle(isNav ? 'navlink--locked' : 'card--locked', !!locked);
+      if (isNav) card.title = (SECTION_NAMES[id] || id) + (locked ? ' — يحتاج كلمة مرور' : '');
       var icon = card.querySelector('.ico--lock');
       if (icon) icon.style.display = locked ? '' : 'none';
     });
@@ -3230,6 +3236,11 @@
     if (ic) ic.setAttribute('href', t === 'light' ? '#ic-sun' : '#ic-moon');
     var btn = $('#themeBtn');
     if (btn) btn.title = t === 'light' ? 'الوضع نهاري — اضغط لليل' : 'الوضع ليلي — اضغط للنهار';
+    /* لون شريط المتصفح/الجوال يتبع الوضع عشان ما يبقاش إطار داكن فوق شاشة فاتحة */
+    var metaColor = document.querySelector('meta[name="theme-color"]');
+    if (metaColor) metaColor.setAttribute('content', t === 'light' ? '#f4f6fb' : '#0b1220');
+    var metaScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaScheme) metaScheme.setAttribute('content', t === 'light' ? 'light' : 'dark');
   }
   try { applyTheme(localStorage.getItem(KEY_THEME) || 'dark'); } catch (e) { applyTheme('dark'); }
   var themeBtn = $('#themeBtn');
@@ -3238,6 +3249,309 @@
     try { localStorage.setItem(KEY_THEME, next); } catch (e) {}
     applyTheme(next);
     toast(next === 'light' ? 'الوضع النهاري ✓' : 'الوضع الليلي ✓');
+  });
+
+  /* ============================================================
+     القائمة الجانبية — تنقل دائم مع حالة نشطة وطي على الكمبيوتر
+     وقائمة منسدلة على الموبايل. الاختيار محفوظ على الجهاز.
+     ============================================================ */
+  var KEY_SIDEBAR = 'app_sidebar_state';
+
+  function sidebarCollapsedPref() {
+    try { return localStorage.getItem(KEY_SIDEBAR) === 'collapsed'; } catch (e) { return false; }
+  }
+
+  function setSidebarCollapsed(collapsed) {
+    var side = $('#sidebar');
+    if (!side) return;
+    side.classList.toggle('is-collapsed', !!collapsed);
+    document.documentElement.setAttribute('data-sidebar', collapsed ? 'collapsed' : 'expanded');
+    var btn = $('#sidebarCollapse');
+    if (btn) {
+      btn.title = collapsed ? 'توسيع القائمة' : 'طي القائمة';
+      btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    }
+    try { localStorage.setItem(KEY_SIDEBAR, collapsed ? 'collapsed' : 'expanded'); } catch (e) {}
+  }
+
+  function setSidebarMobile(open) {
+    var side = $('#sidebar'), ov = $('#sidebarOverlay'), btn = $('#sidebarToggle');
+    if (!side) return;
+    side.classList.toggle('is-mobile-open', !!open);
+    if (ov) ov.hidden = !open;
+    if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+
+  function syncSidebar(id) {
+    if (!$('#sidebar')) return;
+    /* الصفحات الفرعية بتنوّر القسم الأب بتاعها */
+    var parent = {
+      profile: 'customers',
+      'supplier-profile': 'suppliers',
+      'partner-profile': 'partners',
+      'member-profile': 'associations'
+    };
+    var active = parent[id] || id;
+    $$('.navlink[data-nav]').forEach(function (b) {
+      var on = b.getAttribute('data-nav') === active;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  safeRun(function () {
+    var side = $('#sidebar');
+    if (!side) return;
+    setSidebarCollapsed(sidebarCollapsedPref());
+    var collapseBtn = $('#sidebarCollapse');
+    if (collapseBtn) collapseBtn.addEventListener('click', function () {
+      setSidebarCollapsed(!side.classList.contains('is-collapsed'));
+    });
+    var toggle = $('#sidebarToggle');
+    if (toggle) toggle.addEventListener('click', function () {
+      setSidebarMobile(!side.classList.contains('is-mobile-open'));
+    });
+    var ov = $('#sidebarOverlay');
+    if (ov) ov.addEventListener('click', function () { setSidebarMobile(false); });
+    var closeBtn = $('#sidebarClose');
+    if (closeBtn) closeBtn.addEventListener('click', function () { setSidebarMobile(false); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') setSidebarMobile(false);
+    });
+    syncSidebar('home');
+  }, 'القائمة الجانبية');
+
+  /* ============================================================
+     لوحة التحكم — مؤشرات سريعة + حركة مالية + مخازن + أحدث العمليات
+     كل الأرقام محسوبة من نفس بيانات التطبيق (بدون بيانات تجريبية).
+     ============================================================ */
+  var DASH_MONTHS = 6;
+
+  function dashPad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function dashMonthKeys(count) {
+    var out = [], now = new Date(), y = now.getFullYear(), m = now.getMonth();
+    for (var i = count - 1; i >= 0; i--) {
+      var d = new Date(y, m - i, 1);
+      out.push(d.getFullYear() + '-' + dashPad(d.getMonth() + 1));
+    }
+    return out;
+  }
+
+  function dashLedgerList() {
+    var list = [];
+    try { list = getLedger(); } catch (e) { list = []; }
+    try { if (ledgerAutoOn()) list = list.concat(autoCashOps() || []); } catch (e2) {}
+    return list;
+  }
+
+  function dashTotals() {
+    var customers = [];
+    try { customers = getCustomers(); } catch (e) { customers = []; }
+    var collected = 0, dues = 0, lateCount = 0;
+    customers.forEach(function (c) {
+      try {
+        var d = derive(c);
+        collected += Number(d.down || 0) + Number(d.paid || 0);
+        dues += Math.max(Number(d.rest || 0), 0);
+      } catch (e) {}
+    });
+    customers.forEach(function (c) { try { if (Number(derive(c).rest || 0) > 0) lateCount++; } catch (e) {} });
+    var ledger = { inc: 0, out: 0 };
+    try { ledger = ledgerTotals(); } catch (e) {}
+    var suppliers = 0;
+    try { suppliers = getSuppliers().length; } catch (e) {}
+    return { customers: customers.length, suppliers: suppliers, collected: collected, dues: dues, dueCount: lateCount, inc: ledger.inc, out: ledger.out };
+  }
+
+  function renderDashKpis() {
+    var box = $('#dashKpis');
+    if (!box) return;
+    var t = dashTotals();
+    var kpis = [
+      { go: 'customers', tone: 'blue', icon: '#ic-users', label: 'إجمالي العملاء', value: fmt(t.customers), hint: t.suppliers + ' مورد مسجل' },
+      { go: 'collection', tone: 'green', icon: '#ic-coins', label: 'إجمالي التحصيلات', value: money(t.collected), hint: 'مقدم + تحصيل' },
+      { go: 'ledger', tone: 'red', icon: '#ic-wallet', label: 'إجمالي المصروفات', value: money(t.out), hint: 'دواخل وخوارج' },
+      { go: 'collection', tone: 'amber', icon: '#ic-alert', label: 'إجمالي المستحقات', value: money(t.dues), hint: t.dueCount ? (t.dueCount + ' عميل عليه متبقي') : 'لا يوجد متبقي' }
+    ];
+    box.innerHTML = kpis.map(function (k) {
+      return '<button type="button" class="kpi kpi--' + k.tone + '" data-go="' + k.go + '">' +
+        '<span class="kpi__icon"><svg viewBox="0 0 24 24" class="ico"><use href="' + k.icon + '"/></svg></span>' +
+        '<span class="kpi__body"><span class="kpi__label">' + k.label + '</span>' +
+        '<b class="kpi__value">' + k.value + '</b>' +
+        '<span class="kpi__hint">' + esc(k.hint) + '</span></span>' +
+        '</button>';
+    }).join('');
+  }
+
+  function dashSeries() {
+    var keys = dashMonthKeys(DASH_MONTHS);
+    var map = {};
+    keys.forEach(function (k) { map[k] = { in: 0, out: 0 }; });
+    try {
+      getCustomers().forEach(function (c) {
+        (Array.isArray(c.payments) ? c.payments : []).forEach(function (p) {
+          var k = String(p && p.date || '').slice(0, 7);
+          if (map[k]) map[k].in += Number(p.amount || 0);
+        });
+      });
+    } catch (e) {}
+    dashLedgerList().forEach(function (t) {
+      var k = String(t && t.date || '').slice(0, 7);
+      if (!map[k]) return;
+      var a = Number(t.amount || 0);
+      if (t.type === 'out') map[k].out += a; else map[k].in += a;
+    });
+    return keys.map(function (k) { return { key: k, label: monthLabel(k), in: map[k].in, out: map[k].out }; });
+  }
+
+  function renderDashChart() {
+    var box = $('#dashChart');
+    if (!box) return;
+    var data = dashSeries();
+    var max = 0;
+    data.forEach(function (d) { max = Math.max(max, d.in, d.out); });
+    if (!(max > 0)) max = 1;
+    var W = 640, H = 210, padT = 14, padB = 26;
+    var innerH = H - padT - padB;
+    var groupW = W / data.length;
+    var barW = Math.min(24, Math.max(10, groupW / 3.6));
+    var grid = '', bars = '', labels = '';
+    for (var g = 0; g <= 3; g++) {
+      var y = padT + innerH - (innerH * g / 3);
+      grid += '<line x1="0" y1="' + y.toFixed(1) + '" x2="' + W + '" y2="' + y.toFixed(1) + '" class="chart__grid"/>';
+    }
+    data.forEach(function (d, i) {
+      var cx = groupW * i + groupW / 2;
+      var hIn = innerH * (d.in / max);
+      var hOut = innerH * (d.out / max);
+      bars += '<g class="chart__group"><title>' + esc(d.label) + ' — داخل ' + money(d.in) + ' · خارج ' + money(d.out) + '</title>' +
+        '<rect x="' + (cx - barW - 3).toFixed(1) + '" y="' + (padT + innerH - hIn).toFixed(1) + '" width="' + barW.toFixed(1) +
+          '" height="' + Math.max(hIn, 2).toFixed(1) + '" rx="' + Math.min(6, barW / 2).toFixed(1) + '" class="chart__bar chart__bar--in"/>' +
+        '<rect x="' + (cx + 3).toFixed(1) + '" y="' + (padT + innerH - hOut).toFixed(1) + '" width="' + barW.toFixed(1) +
+          '" height="' + Math.max(hOut, 2).toFixed(1) + '" rx="' + Math.min(6, barW / 2).toFixed(1) + '" class="chart__bar chart__bar--out"/>' +
+        '</g>';
+      labels += '<text x="' + cx.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle" class="chart__label">' + esc(d.label) + '</text>';
+    });
+    var empty = !data.some(function (d) { return d.in > 0 || d.out > 0; });
+    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart__svg" role="presentation">' + grid + bars + labels + '</svg>' +
+      (empty ? '<p class="chart__empty">لا توجد حركات مالية بعد — أول ما تضيف تحصيلاً أو حركة مالية يظهر الرسم هنا.</p>' : '');
+  }
+
+  function renderDashStores() {
+    var box = $('#dashStores');
+    if (!box) return;
+    var data = { stores: [], docs: [] };
+    try { data = getStores(); } catch (e) {}
+    var docs = Array.isArray(data.docs) ? data.docs : [];
+    var names = Array.isArray(data.stores) ? data.stores : [];
+    if (!docs.length) {
+      box.innerHTML = '<div class="empty-state"><span class="empty-state__icon"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-box"/></svg></span>' +
+        '<b>لا توجد حركات مخزن بعد</b><p>سجّل أول توريد أو صرف من صفحة المخازن.</p>' +
+        '<button type="button" class="btn btn--ghost btn--sm" data-go="stores">فتح المخازن</button></div>';
+      return;
+    }
+    var items = {};
+    docs.forEach(function (d) { if (d && d.item) items[String(d.item).trim()] = 1; });
+    var rows = names.map(function (name) {
+      var t = { inQty: 0, outQty: 0, netQty: 0, count: 0 };
+      try { t = storeTotals(name); } catch (e) {}
+      return '<div class="store-row"><span class="store-row__name">' + esc(name) + '</span>' +
+        '<span class="store-row__meta">' + t.count + ' حركة</span>' +
+        '<b class="store-row__qty' + (t.netQty < 0 ? ' neg' : '') + '">' + fmt(t.netQty) + '</b></div>';
+    }).join('');
+    box.innerHTML = '<div class="store-kpis">' +
+      '<div><small>المخازن</small><b>' + names.length + '</b></div>' +
+      '<div><small>الأصناف</small><b>' + Object.keys(items).length + '</b></div>' +
+      '<div><small>الحركات</small><b>' + docs.length + '</b></div>' +
+      '</div><div class="store-list">' + rows + '</div>';
+  }
+
+  function renderDashRecent() {
+    var tbody = $('#dashRecent');
+    if (!tbody) return;
+    var rows = [];
+    try {
+      getCustomers().forEach(function (c) {
+        (Array.isArray(c.payments) ? c.payments : []).forEach(function (p) {
+          rows.push({
+            date: String(p && p.date || ''),
+            title: 'تحصيل من ' + (c.name || 'عميل'),
+            type: 'in',
+            amount: Number(p.amount || 0),
+            go: 'collection'
+          });
+        });
+      });
+    } catch (e) {}
+    dashLedgerList().forEach(function (t) {
+      rows.push({
+        date: String(t && t.date || ''),
+        title: String(t && t.desc || 'حركة مالية'),
+        type: t && t.type === 'out' ? 'out' : 'in',
+        amount: Number(t && t.amount || 0),
+        go: 'ledger'
+      });
+    });
+    rows.sort(function (a, b) { return b.date.localeCompare(a.date); });
+    rows = rows.slice(0, 7);
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="table__empty">لا توجد عمليات بعد — أضف عميلاً أو حركة مالية وستظهر هنا.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(function (r) {
+      return '<tr data-go="' + r.go + '" class="recent-row">' +
+        '<td class="recent-row__date">' + esc(formatDate(r.date)) + '</td>' +
+        '<td>' + esc(r.title) + '</td>' +
+        '<td><span class="tag ' + (r.type === 'out' ? 'tag--out' : 'tag--in') + '">' + (r.type === 'out' ? 'خارج' : 'داخل') + '</span></td>' +
+        '<td class="amount ' + (r.type === 'out' ? 'neg' : 'pos') + '">' + (r.type === 'out' ? '- ' : '+ ') + money(r.amount) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function renderHomeDashboard() {
+    renderDashKpis();
+    renderDashChart();
+    renderDashStores();
+    renderDashRecent();
+  }
+
+  /* ============================================================
+     جداول: ترتيب بالضغط على عنوان العمود (بدون لمس البيانات)
+     + لافتة على رأس العرض. الجداول القابلة للترتيب فقط — جداول
+     التحصيل المجمّعة والصفوف group-row بتتساب زي ما هي.
+     ============================================================ */
+  document.addEventListener('click', function (e) {
+    var th = e.target && e.target.closest ? e.target.closest('.table thead th') : null;
+    if (!th) return;
+    var table = th.closest('table');
+    if (!table || table.classList.contains('table--nosort')) return;
+    if (table.querySelector('.collection-detail, .group-row, tr > td[colspan]')) return;
+    var head = th.parentNode;
+    var cells = Array.prototype.slice.call(head.children);
+    var idx = cells.indexOf(th);
+    var tbody = table.tBodies && table.tBodies[0];
+    if (idx < 0 || !tbody) return;
+    var dir = th.getAttribute('data-sort') === 'asc' ? 'desc' : 'asc';
+    cells.forEach(function (h) { h.classList.remove('is-sort-asc', 'is-sort-desc'); h.removeAttribute('data-sort'); });
+    th.setAttribute('data-sort', dir);
+    th.classList.add(dir === 'asc' ? 'is-sort-asc' : 'is-sort-desc');
+    var rows = Array.prototype.slice.call(tbody.rows);
+    var valueOf = function (row) {
+      var cell = row.cells[idx];
+      if (!cell) return '';
+      var raw = cell.getAttribute('data-sort-value');
+      if (raw === null) raw = cell.textContent || '';
+      var num = Number(String(raw).replace(/[^\d.\-]/g, ''));
+      return (String(raw).trim() !== '' && isFinite(num)) ? num : String(raw).trim();
+    };
+    rows.sort(function (a, b) {
+      var x = valueOf(a), y = valueOf(b);
+      if (typeof x === 'number' && typeof y === 'number') return dir === 'asc' ? x - y : y - x;
+      return dir === 'asc' ? String(x).localeCompare(String(y), 'ar') : String(y).localeCompare(String(x), 'ar');
+    });
+    rows.forEach(function (row) { tbody.appendChild(row); });
   });
 
   /* ============================================================

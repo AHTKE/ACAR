@@ -47,7 +47,7 @@ const stores = () => JSON.parse(window.localStorage.getItem('app_stores') || '{"
   ok('قسم المخازن موجود في الصفحة', !!$('#view-stores'));
   ok('بطاقة المخازن في الرئيسية', !!$$('.card[data-go="stores"]').length);
   ok('بطاقة التفاصيل عليها قفل', (() => {
-    const c = $('[data-go="details"]');
+    const c = $('.card[data-go="details"]');
     return c && c.classList.contains('card--locked');
   })());
 
