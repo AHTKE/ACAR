@@ -721,19 +721,23 @@
     for (var i = 0; i < limit; i++) {
       var r = rows[i] || [];
       if (!r.length) continue;
-      var matched = 0, textCells = 0, filled = 0;
+      var matched = 0, textCells = 0, numericCells = 0, filled = 0;
       for (var c = 0; c < r.length; c++) {
         var v = String(r[c] == null ? '' : r[c]).trim();
         if (!v) continue;
         filled++;
         if (fieldOfHeader(v)) matched++;
-        if (!/^\d+([.,]\d+)?$/.test(latinDigits(v))) textCells++;
+        if (/^-?\d+([.,]\d+)?$/.test(latinDigits(v))) numericCells++;
+        else textCells++;
       }
       if (!filled) continue;
       /* العناوين = كلمات معروفة + سطر نصي مش أرقام */
-      var score = matched * 3 + (textCells / filled >= 0.7 ? 1 : 0);
+      /* حالة الملفات القديمة: عمود واحد بعنوان معروف (زي «الاسم») وباقي
+         خلايا الصف أرقام بس (تليفون/مبلغ) — ده لسه صف عناوين، مش بيانات. */
+      var knownPlusNumbers = matched >= 1 && numericCells >= 1 && matched + numericCells === filled;
+      var score = matched * 3 + (textCells / filled >= 0.7 ? 1 : 0) + (knownPlusNumbers ? 2 : 0);
       if (score > best.score) best = { index: i, score: score, matched: matched };
-      if (matched >= 3) break;
+      if (matched >= 3 || (knownPlusNumbers && matched >= 2)) break;
     }
     if (best.matched >= 2) return best.index;
     if (best.matched === 1 && best.score >= 4) return best.index;

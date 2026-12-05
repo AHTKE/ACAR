@@ -101,6 +101,29 @@ const pres = Imp.analyze(partial);
 ok('الملف اتقرأ كبيانات من غير تخمين عمود الاسم بالغلط',
   pres.mapping.name === 0, JSON.stringify(pres.mapping));
 
+console.log('\n[7] صف عناوين بكلمة واحدة معروفة والباقي أرقام');
+const oneWord = Imp.parseDelimited([
+  'الاسم,0100,5000',
+  'محمد أحمد,01001234567,120000',
+  'سارة علي,01122334455,60000'
+].join('\n'));
+const wres = Imp.analyze(oneWord);
+ok('اتعامل معاه كصف عناوين مش بدون عناوين', wres.headerRow === 0, 'headerRow=' + wres.headerRow);
+ok('headerless = false', wres.headerless === false, String(wres.headerless));
+ok('عمود الاسم مربوط من العنوان', wres.mapping.name === 0, JSON.stringify(wres.mapping));
+ok('صف العناوين ما اتحسبش عميل', wres.records.length === 2, 'records=' + wres.records.length);
+ok('أول عميل اسمه صح', wres.records[0].name === 'محمد أحمد', wres.records[0] && wres.records[0].name);
+ok('الهاتف اتعرف من نوع البيانات', wres.records[0].phone === '01001234567', wres.records[0] && wres.records[0].phone);
+ok('المبلغ اتعرف من نوع البيانات', near(wres.records[0].total, 120000), wres.records[0] && wres.records[0].total);
+
+/* صف بيانات عادي مايتعاملش كعنوان: أول خلية اسم مش كلمة عنوان والباقي أرقام */
+const notHeader = Imp.analyze([
+  ['محمد أحمد', '01001234567', '120000'],
+  ['سارة علي', '01122334455', '60000']
+]);
+ok('صف البيانات ماتعاملش كعنوان', notHeader.headerless === true, 'headerless=' + notHeader.headerless);
+ok('الصفوف كلها فضلت بيانات', notHeader.records.length === 2, 'records=' + notHeader.records.length);
+
 console.log('\n==================================================');
 console.log(`  PASS: ${pass}   FAIL: ${fail}`);
 console.log('==================================================');
