@@ -46,25 +46,25 @@
   /* كلمات العناوين — كل ما يتطابق مع أي واحدة منها يعتبر الحقل ده.
      الترتيب مهم: الأخص قبل الأعم (المبلغ المدفوع مقدم ≠ المدفوع الكلي). */
   var HEADER_WORDS = [
-    { field: 'nationalId', words: ['الرقم القومي', 'رقم قومي', 'الهويه', 'هويه', 'national id', 'nationalid', 'id number'] },
-    { field: 'phone2', words: ['رقم احتياطي', 'الاحتياطي', 'تلفون احتياطي', 'هاتف احتياطي', 'phone2', 'alt phone', 'second phone'] },
-    { field: 'phone', words: ['رقم التلفون', 'التلفون', 'الهاتف', 'الموبايل', 'المحمول', 'رقم الهاتف', 'رقم الموبايل', 'تليفون', 'phone', 'mobile', 'tel', 'whatsapp'] },
-    { field: 'address', words: ['العنوان', 'عنوان', 'address', 'location'] },
-    { field: 'startDate', words: ['تاريخ البدء', 'تاريخ البدايه', 'تاريخ التعاقد', 'تاريخ العقد', 'تاريخ الاضافه', 'تاريخ التسجيل', 'تاريخ اول قسط', 'بدايه التعاقد', 'start date', 'startdate', 'contract date', 'date of contract'] },
-    { field: 'dueDay', words: ['يوم التحصيل', 'يوم الدفع', 'يوم السداد', 'يوم القسط', 'يوم الاستحقاق', 'due day', 'dueday', 'payment day'] },
-    { field: 'monthly', words: ['المبلغ الشهري', 'القيمه الشهريه', 'الشهري', 'القسط الشهري', 'قيمه القسط الشهري', 'قيمه القسط', 'المبلغ المستحق شهريا', 'القسط', 'قسط', 'monthly', 'installment amount', 'installment'] },
-    { field: 'duration', words: ['المده', 'مده السداد', 'مده التقسيط', 'عدد الشهور', 'عدد الاشهر', 'عدد الاقساط', 'الاقساط', 'الشهور', 'duration', 'no of months', 'months'] },
-    { field: 'down', words: ['المقدم المدفوع', 'المقدم', 'مقدم', 'الدفعه المقدمه', 'دفعه مقدمه', 'اول دفعه', 'دفعه اولي', 'down payment', 'downpayment', 'initial payment', 'advance'] },
+    { field: 'nationalId', words: ['الرقم القومي', 'رقم قومي', 'الرقم القومى', 'رقم البطاقه', 'بطاقه الرقم القومي', 'الهويه', 'هويه', 'national id', 'nationalid', 'id number', 'ssn'] },
+    { field: 'phone2', words: ['رقم احتياطي', 'الاحتياطي', 'تلفون احتياطي', 'هاتف احتياطي', 'رقم اخر', 'رقم بديل', 'phone2', 'alt phone', 'second phone', 'alternative phone'] },
+    { field: 'phone', words: ['رقم التلفون', 'رقم التليفون', 'التلفون', 'التليفون', 'الهاتف', 'الموبايل', 'الموبيل', 'المحمول', 'الجوال', 'جوال', 'رقم الهاتف', 'رقم الموبايل', 'رقم الموبيل', 'رقم الجوال', 'تليفون', 'تلفون', 'موبايل', 'موبيل', 'هاتف', 'اتصال', 'phone', 'mobile', 'mobile no', 'phone number', 'tel', 'telephone', 'whatsapp', 'contact'] },
+    { field: 'address', words: ['العنوان', 'عنوان', 'المنطقه', 'المنطقة', 'المحافظه', 'المحافظة', 'المدينه', 'المدينة', 'الحي', 'address', 'location', 'city', 'region'] },
+    { field: 'startDate', words: ['تاريخ البدء', 'تاريخ البدايه', 'تاريخ التعاقد', 'تاريخ العقد', 'تاريخ الاضافه', 'تاريخ التسجيل', 'تاريخ اول قسط', 'بدايه التعاقد', 'تاريخ الاشتراك', 'بدايه الاشتراك', 'start date', 'startdate', 'contract date', 'date of contract', 'start'] },
+    { field: 'dueDay', words: ['يوم التحصيل', 'يوم الدفع', 'يوم السداد', 'يوم القسط', 'يوم الاستحقاق', 'يوم الشهريه', 'due day', 'dueday', 'payment day', 'billing day'] },
+    { field: 'monthly', words: ['المبلغ الشهري', 'القيمه الشهريه', 'الشهري', 'القسط الشهري', 'قيمه القسط الشهري', 'قيمه القسط', 'المبلغ المستحق شهريا', 'القسط', 'قسط', 'الشهريه', 'الاستحقاق الشهري', 'monthly', 'monthly amount', 'installment amount', 'installment', 'emi'] },
+    { field: 'duration', words: ['المده', 'مده السداد', 'مده التقسيط', 'عدد الشهور', 'عدد الاشهر', 'عدد الاقساط', 'الاقساط', 'الشهور', 'مده التعاقد', 'duration', 'no of months', 'months', 'installments count'] },
+    { field: 'down', words: ['المقدم المدفوع', 'المقدم', 'مقدم', 'الدفعه المقدمه', 'دفعه مقدمه', 'اول دفعه', 'دفعه اولي', 'دفعه تحت الحساب', 'down payment', 'downpayment', 'initial payment', 'advance', 'deposit'] },
     /* «paid» و«rest» لازم ياخدوا الأولوية قبل «amount» و«total»؛
        وإلا «إجمالي المدفوع» يتفسّر كدفعة، و«المبلغ المتبقي» كإجمالي. */
-    { field: 'paid', words: ['اجمالي المدفوع', 'اجمالي التحصيل', 'اجمالي المسدد', 'المدفوع من العميل', 'المسدد', 'paid total', 'total paid'] },
-    { field: 'rest', words: ['المتبقي للتحصيل', 'المتبقي عليه', 'المتبقي', 'الباقي للتحصيل', 'الباقي', 'الرصيد المتبقي', 'المديونيه', 'remaining', 'balance', 'outstanding', 'rest'] },
-    { field: 'amount', words: ['مبلغ الدفعه', 'قيمه الدفعه', 'المبلغ المدفوع', 'المدفوع', 'الدفعه', 'دفعه', 'الواصل', 'المحصل', 'المستلم', 'amount', 'paid amount', 'payment', 'collected', 'received'] },
-    { field: 'total', words: ['المبلغ الاجمالي', 'القيمه الاجماليه', 'اجمالي المبلغ', 'المبلغ الكلي', 'الكلي', 'قيمه التعاقد', 'قيمه العقد', 'المبلغ', 'total amount', 'grand total', 'amount due', 'contract value', 'total'] },
-    { field: 'date', words: ['تاريخ الدفعه', 'تاريخ التحصيل', 'تاريخ السداد', 'تاريخ الدفع', 'تاريخ العمليه', 'التاريخ', 'payment date', 'date'] },
-    { field: 'status', words: ['الحاله', 'الوضع', 'status'] },
-    { field: 'note', words: ['ملاحظات', 'ملاحظه', 'البيان', 'الوصف', 'note', 'notes', 'description', 'remark'] },
-    { field: 'name', words: ['اسم العميل', 'اسم', 'العميل', 'الاسم', 'اسم المستفيد', 'name', 'customer', 'client'] }
+    { field: 'paid', words: ['اجمالي المدفوع', 'اجمالي التحصيل', 'اجمالي المسدد', 'المدفوع من العميل', 'المسدد', 'اجمالي الواصل', 'الواصل الكلي', 'total paid', 'paid total', 'amount paid', 'collected total'] },
+    { field: 'rest', words: ['المتبقي للتحصيل', 'المتبقي عليه', 'المتبقي', 'المتبقى', 'الباقي للتحصيل', 'الباقي', 'الباقى', 'الرصيد المتبقي', 'الرصيد', 'المديونيه', 'المتاخر', 'متاخر', 'المتأخرات', 'remaining', 'balance', 'outstanding', 'due balance'] },
+    { field: 'amount', words: ['مبلغ الدفعه', 'قيمه الدفعه', 'المبلغ المدفوع', 'المدفوع', 'الدفعه', 'دفعه', 'الواصل', 'المحصل', 'المستلم', 'مبلغ التحصيل', 'قيمه التحصيل', 'amount', 'paid amount', 'payment', 'collected', 'received'] },
+    { field: 'total', words: ['المبلغ الاجمالي', 'القيمه الاجماليه', 'اجمالي المبلغ', 'المبلغ الكلي', 'الكلي', 'القيمه', 'قيمه التعاقد', 'قيمه العقد', 'قيمه الاجهزه', 'السعر', 'سعر البيع', 'الاجمالي', 'اجمالي', 'المجموع', 'المبلغ', 'total amount', 'grand total', 'amount due', 'contract value', 'total', 'price', 'value'] },
+    { field: 'date', words: ['تاريخ الدفعه', 'تاريخ التحصيل', 'تاريخ السداد', 'تاريخ الدفع', 'تاريخ العمليه', 'تاريخ الاستحقاق', 'شهر التحصيل', 'التاريخ', 'تاريخ', 'payment date', 'date'] },
+    { field: 'status', words: ['الحاله', 'الوضع', 'حاله العميل', 'حاله السداد', 'status', 'state'] },
+    { field: 'note', words: ['ملاحظات', 'ملاحظه', 'الملاحظات', 'البيان', 'الوصف', 'التفاصيل', 'تفاصيل', 'note', 'notes', 'description', 'remark', 'comments', 'details'] },
+    { field: 'name', words: ['اسم العميل', 'اسم صاحب العقد', 'اسم المشترك', 'اسم المستفيد', 'اسم رباعي', 'الاسم بالكامل', 'الاسم الكامل', 'اسم', 'العميل', 'الاسم', 'المشترك', 'صاحب العقد', 'customer name', 'client name', 'full name', 'customer', 'client', 'name'] }
   ];
 
   /* تطبيع النص العربي للمقارنة: توحيد الألف/الياء/التاء، وشيل التشكيل
@@ -81,27 +81,36 @@
       .toLowerCase();
   }
 
+  /* مطابقة العنوان: الأولوية للكلمة الأطول المطابقة.
+     مثال: «إجمالي المدفوع» لازم تبقى مدفوع (مش إجمالي)،
+     و«Total Amount» لازم تبقى إجمالي (مش دفعة) لأنها أطول من «Amount». */
   function fieldOfHeader(raw) {
     var n = norm(raw);
     if (!n) return '';
-    var padded = ' ' + n + ' ';
-    for (var i = 0; i < HEADER_WORDS.length; i++) {
+    var i, k, j, m;
+    for (i = 0; i < HEADER_WORDS.length; i++) {
       var def = HEADER_WORDS[i];
-      for (var k = 0; k < def.words.length; k++) {
-        var w = norm(def.words[k]);
+      for (k = 0; k < def.words.length; k++) {
+        if (norm(def.words[k]) === n) return def.field; /* تطابق كامل = أقوى دليل */
+      }
+    }
+    var best = '', bestLen = 0, bestOrder = 1e9;
+    var padded = ' ' + n + ' ';
+    for (j = 0; j < HEADER_WORDS.length; j++) {
+      var d = HEADER_WORDS[j];
+      for (m = 0; m < d.words.length; m++) {
+        var w = norm(d.words[m]);
         if (!w) continue;
-        if (padded.indexOf(' ' + w + ' ') > -1 || n === w) return def.field;
+        var hit = padded.indexOf(' ' + w + ' ') > -1 || (w.length >= 4 && n.indexOf(w) > -1);
+        if (!hit) continue;
+        if (w.length > bestLen || (w.length === bestLen && j < bestOrder)) {
+          best = d.field;
+          bestLen = w.length;
+          bestOrder = j;
+        }
       }
     }
-    /* مطابقة جزئية لاحتمالات زي «اسم العميل / رقم الهاتف» بعد التطبيع */
-    for (var j = 0; j < HEADER_WORDS.length; j++) {
-      var d2 = HEADER_WORDS[j];
-      for (var m = 0; m < d2.words.length; m++) {
-        var w2 = norm(d2.words[m]);
-        if (w2.length >= 4 && n.indexOf(w2) > -1) return d2.field;
-      }
-    }
-    return '';
+    return best;
   }
 
   /* ---------- أدوات أرقام وتواريخ ---------- */
@@ -695,18 +704,40 @@
     return { name: name, kind: 'csv', tables: [{ name: 'البيانات', rows: parseDelimited(text) }] };
   }
 
-  /* ---------- تحليل الأعمدة والربط ---------- */
+  /* ---------- تحليل الأعمدة والربط ----------
+     الهدف: أي ملف قديم — عناوينه بأي صيغة، أو من غير عناوين خالص —
+     لازم يتقرأ صح. بنعمل تلات طبقات:
+       1) صف العناوين: بنقيّم أول 20 صف وناخد الأعلى تطابقًا (مش بالضرورة الأول).
+       2) كلمات العناوين: قاموس واسع + تطبيع عربي.
+       3) نوع البيانات: لو عمود مالوش عنوان معروف، بنشوف قيمه
+          (هاتف / رقم قومي / تاريخ / مبلغ / اسم) ونربطه.
+     وكل ربط احتمالي بيتعلّم عليه بتنبيه للمستخدم يراجعه قبل الحفظ. */
+
+  /* صف العناوين ممكن يكون تحت عنوان أو تاريخ تقرير أو سطر فاضي.
+     بنرجّع -1 لما مفيش صف عناوين مقنع، وقتها نعتمد على نوع البيانات. */
   function detectHeaderRow(rows) {
-    var limit = Math.min(rows.length, 14);
-    var best = { index: 0, score: -1 };
+    var limit = Math.min(rows.length, 20);
+    var best = { index: -1, score: 0, matched: 0 };
     for (var i = 0; i < limit; i++) {
       var r = rows[i] || [];
-      var score = 0;
-      for (var c = 0; c < r.length; c++) if (fieldOfHeader(r[c])) score++;
-      if (score > best.score) best = { index: i, score: score };
-      if (score >= 3 && r.length <= 14) break;
+      if (!r.length) continue;
+      var matched = 0, textCells = 0, filled = 0;
+      for (var c = 0; c < r.length; c++) {
+        var v = String(r[c] == null ? '' : r[c]).trim();
+        if (!v) continue;
+        filled++;
+        if (fieldOfHeader(v)) matched++;
+        if (!/^\d+([.,]\d+)?$/.test(latinDigits(v))) textCells++;
+      }
+      if (!filled) continue;
+      /* العناوين = كلمات معروفة + سطر نصي مش أرقام */
+      var score = matched * 3 + (textCells / filled >= 0.7 ? 1 : 0);
+      if (score > best.score) best = { index: i, score: score, matched: matched };
+      if (matched >= 3) break;
     }
-    return best.score >= 2 ? best.index : 0;
+    if (best.matched >= 2) return best.index;
+    if (best.matched === 1 && best.score >= 4) return best.index;
+    return -1;
   }
 
   function autoMapping(headers) {
@@ -718,6 +749,179 @@
     return map;
   }
 
+  /* ---------- تنظيف القيم ---------- */
+  /* أرقام الهواتف بتيجي بصيغ عبقرية: أرقام عربية، مسافات، شرطات،
+     +20، 0020، أو صيغة علمية 1.00123E+10 من ملفات قديمة. */
+  function normPhone(v) {
+    var s = latinDigits(v).trim();
+    if (!s) return '';
+    var sci = s.match(/^(\d+(?:\.\d+)?)[eE]\+?(\d+)$/);
+    if (sci) s = String(Math.round(parseFloat(sci[1]) * Math.pow(10, parseInt(sci[2], 10))));
+    s = s.replace(/[^\d+]/g, '');
+    if (s.indexOf('00') === 0) s = '+' + s.slice(2);
+    if (/^\+?20\d{9,10}$/.test(s)) s = '0' + s.replace(/^\+?20/, '');
+    s = s.replace(/^\+/, '');
+    return /^\d{8,15}$/.test(s) ? s : '';
+  }
+
+  /* نستخدم الرقم المطبّع، ولو مش مطابق لأي صيغة معروفة نسيب الرقم كما هو
+     (أرقام أرضية قديمة أو دولية) — الأهم ما نضيّعش بيانات المستخدم. */
+  function phoneValue(v) {
+    var raw = String(v == null ? '' : v);
+    return normPhone(raw) || latinDigits(raw).replace(/\D/g, '');
+  }
+
+  /* أسماء العملاء بتيجي «السيد / محمد أحمد» أو «أ/ محمد» — نشيل اللقب */
+  var NAME_PREFIX = /^(السيد|الاستاذ|الأستاذ|المهندس|الحاج|الحاجه|الحاجة|الدكتور|دكتور|كابتن|استاذ|أستاذ)\s*[\/\.\-:]?\s+/i;
+  function cleanName(v) {
+    var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+    s = s.replace(/^(أ|ا|م|د)\s*[\/\.]\s*/, '');
+    s = s.replace(NAME_PREFIX, '');
+    return s.trim();
+  }
+
+  var FOOTER_WORDS = ['اجمالي', 'المجموع', 'مجموع', 'كشف', 'تقرير', 'صفحه', 'page', 'فاتوره', 'الفتريه', 'total', 'sum'];
+  function isFooterRow(name) {
+    var n = norm(name);
+    if (!n) return true;
+    for (var i = 0; i < FOOTER_WORDS.length; i++) {
+      var w = norm(FOOTER_WORDS[i]);
+      if (w && n.indexOf(w) === 0) return true;
+    }
+    if (/اجمالي|مجموع|total|grand/.test(n)) return true;
+    /* صف فيه أرقام بس (ترقيم صفوف أو إجمالي) مش اسم عميل */
+    return !/[a-z\u0600-\u06FF]/.test(n);
+  }
+
+  /* ---------- بصمة العمود: نوع البيانات اللي جواه ---------- */
+  function profileColumn(values) {
+    var filled = [], cats = { phone: 0, nat: 0, numeric: 0, date: 0, text: 0, name: 0 };
+    var nums = [], words = 0;
+    (values || []).forEach(function (raw) {
+      var s = String(raw == null ? '' : raw).trim();
+      if (!s) return;
+      filled.push(s);
+      /* التاريخ بنعرفه من شكل الخلية نفسها (بها فاصل) — الرقم المجرّد
+         ممكن يكون مبلغ، ولو اعتبرناه تاريخ Excel هنغلط في المبالغ. */
+      var hasDateShape = /\d{1,4}[\/\-.]\d{1,2}[\/\-.]\d{1,4}/.test(latinDigits(s)) ||
+        /\d{1,2}\s+[\u0600-\u06FF]{3,}/.test(s);
+      if (hasDateShape && toISODate(s)) { cats.date++; return; }
+      var lat = latinDigits(s);
+      var d = lat.replace(/\D/g, '');
+      var digitsOnly = /^[\d\s+\-().]+$/.test(lat);
+      if (d.length === 14 && digitsOnly) { cats.nat++; return; }
+      var looksPhone = digitsOnly && d.length >= 8 && d.length <= 15 &&
+        (d.charAt(0) === '0' || d.indexOf('20') === 0 || lat.indexOf('+') === 0);
+      if (looksPhone) { cats.phone++; return; }
+      var num = toNumber(s);
+      if (num > 0 && /[\d]/.test(s)) {
+        cats.numeric++;
+        nums.push(num);
+        return;
+      }
+      var letters = s.replace(/[^\u0600-\u06FFa-zA-Z]/g, '');
+      if (letters.length >= 3) {
+        cats.text++;
+        var w = s.split(/\s+/).filter(Boolean).length;
+        words += w;
+        if (!/\d/.test(s) && w >= 2 && w <= 5 && letters.length >= 5) cats.name++;
+      }
+    });
+    var n = filled.length || 1;
+    nums.sort(function (a, b) { return a - b; });
+    return {
+      count: filled.length,
+      phoneRatio: cats.phone / n,
+      natRatio: cats.nat / n,
+      numericRatio: cats.numeric / n,
+      dateRatio: cats.date / n,
+      textRatio: cats.text / n,
+      nameRatio: cats.name / n,
+      avgWords: cats.text ? words / cats.text : 0,
+      median: nums.length ? nums[Math.floor(nums.length / 2)] : 0,
+      max: nums.length ? nums[nums.length - 1] : 0,
+      samples: filled.slice(0, 3)
+    };
+  }
+
+  function colValues(rows, start, width) {
+    var cols = [];
+    for (var c = 0; c < width; c++) cols.push([]);
+    for (var i = Math.max(0, start); i < rows.length; i++) {
+      var r = rows[i] || [];
+      for (var c = 0; c < width; c++) cols[c].push(r[c] == null ? '' : r[c]);
+    }
+    return cols;
+  }
+
+  /* ربط الأعمدة اللي مالهاش عنوان معروف عن طريق نوع بياناتها */
+  function inferFromContent(rows, headerRow, width, seed) {
+    var mapping = {};
+    var conf = {};
+    var warnings = [];
+    var cols = colValues(rows, headerRow + 1, width).map(profileColumn);
+    var taken = {};
+    Object.keys(seed || {}).forEach(function (k) {
+      var v = seed[k];
+      if (v != null && v >= 0) { mapping[k] = v; taken[v] = k; conf[k] = 1; }
+    });
+    function pick(key, min) {
+      var best = -1, bestScore = 0;
+      cols.forEach(function (p, i) {
+        if (taken[i] != null || p.count < 1) return;
+        if (p[key] > bestScore) { bestScore = p[key]; best = i; }
+      });
+      if (best < 0 || bestScore < (min == null ? 0.5 : min)) return null;
+      return { index: best, score: bestScore };
+    }
+    function use(field, hit) {
+      if (!hit) return;
+      mapping[field] = hit.index;
+      taken[hit.index] = field;
+      conf[field] = Math.round(hit.score * 100) / 100;
+    }
+
+    if (mapping.name == null) use('name', pick('nameRatio', 0.45));
+    if (mapping.phone == null) {
+      use('phone', pick('phoneRatio', 0.6));
+      if (mapping.phone != null) use('phone2', pick('phoneRatio', 0.6));
+    }
+    if (mapping.nationalId == null) use('nationalId', pick('natRatio', 0.6));
+    if (mapping.date == null) use('date', pick('dateRatio', 0.6));
+
+    /* المبالغ: الأرقام اللي مش هواتف ولا تواريخ. الأكبر = الإجمالي،
+       وبعده الشهري/المدفوع/المتبقي/المقدم حسب الحجم. */
+    var nums = [];
+    cols.forEach(function (p, i) {
+      if (taken[i] != null) return;
+      if (p.numericRatio < 0.6) return;
+      nums.push({ index: i, median: p.median, score: p.numericRatio });
+    });
+    nums.sort(function (a, b) { return b.median - a.median; });
+    var order = mapping.date != null ? ['amount'] : ['total', 'monthly', 'paid', 'rest', 'down'];
+    var inferredAmounts = 0;
+    nums.forEach(function (col) {
+      var field = null;
+      for (var k = 0; k < order.length; k++) {
+        if (mapping[order[k]] == null) { field = order[k]; break; }
+      }
+      if (!field) return;
+      var totalIdx = mapping.total != null ? mapping.total : (mapping.amount != null ? mapping.amount : null);
+      if (field === 'monthly' && totalIdx != null && col.median > cols[totalIdx].median * 0.95) field = 'paid';
+      mapping[field] = col.index;
+      conf[field] = Math.round(col.score * 100) / 100;
+      inferredAmounts++;
+    });
+
+    if (headerRow < 0) {
+      warnings.push('الملف مفيهوش صف عناوين واضح — الأعمدة اتعرّفت من نوع البيانات. راجع المعاينة قبل الحفظ.');
+    } else {
+      if (mapping.name != null && conf.name != null) warnings.push('عمود «اسم العميل» اتعرف من نوع البيانات — راجع الأسماء.');
+      if (inferredAmounts) warnings.push('أعمدة المبالغ اتعرفت من نوع البيانات — راجع المبالغ دي.');
+    }
+    return { mapping: mapping, confidence: conf, warnings: warnings };
+  }
+
   function cell(row, idx) {
     if (idx == null || idx < 0) return '';
     var v = row[idx];
@@ -727,27 +931,56 @@
   function analyze(rows, opts) {
     opts = opts || {};
     var table = Array.isArray(rows) ? rows : [];
-    var headerRow = opts.headerRow != null ? opts.headerRow : detectHeaderRow(table);
-    if (headerRow < 0) headerRow = 0;
-    var headers = (table[headerRow] || []).map(function (h) { return String(h == null ? '' : h).trim(); });
+    var headerRow = opts.headerRow != null ? Number(opts.headerRow) : detectHeaderRow(table);
+    if (!(headerRow >= 0)) headerRow = -1;
+    var headerless = headerRow < 0;
+
+    var headers = headerless ? [] : (table[headerRow] || []).map(function (h) { return String(h == null ? '' : h).trim(); });
     var width = headers.length;
     table.forEach(function (r) { if (r && r.length > width) width = r.length; });
+    if (!width) width = 0;
     while (headers.length < width) headers.push('');
+    if (headerless) {
+      for (var hi = 0; hi < width; hi++) if (!headers[hi]) headers[hi] = 'عمود ' + (hi + 1);
+    }
 
-    var mapping = opts.mapping ? Object.assign({}, opts.mapping) : autoMapping(headers);
+    var mapping, confidence = {}, warnings = [];
     if (opts.mapping) {
-      /* الفهارس اللي جاية من الواجهة نصوص */
-      Object.keys(mapping).forEach(function (k) {
-        var v = mapping[k];
+      mapping = {};
+      Object.keys(opts.mapping).forEach(function (k) {
+        var v = opts.mapping[k];
         mapping[k] = (v === '' || v == null) ? null : Number(v);
       });
+      Object.keys(mapping).forEach(function (k) { if (mapping[k] != null && mapping[k] >= 0) confidence[k] = 1; });
+    } else {
+      var inferred = inferFromContent(table, headerRow, width, autoMapping(headers));
+      mapping = inferred.mapping;
+      confidence = inferred.confidence;
+      warnings = inferred.warnings;
+    }
+
+    /* ثقة كل عمود: عنوانه بيقول كده = مؤكد، غير كده = اتعرّف من نوع البيانات */
+    var confOut = {};
+    Object.keys(mapping).forEach(function (k) {
+      var v = mapping[k];
+      if (v == null || v < 0) return;
+      var fromHeader = !headerless && fieldOfHeader(headers[v] || '') === k;
+      confOut[k] = fromHeader ? 1 : (confidence[k] != null ? confidence[k] : 0.6);
+    });
+    confidence = confOut;
+    if (opts.mapping) {
+      var approxFields = Object.keys(confOut).filter(function (k) { return confOut[k] < 0.75; });
+      if (approxFields.length) {
+        warnings.push('أعمدة اتعرّفت من نوع البيانات مش من عنوانها (' +
+          approxFields.map(function (k) { return FIELD_LABELS[k] || k; }).join('، ') +
+          ') — عليهم علامة «تقريبي»، راجعهم قبل الحفظ.');
+      }
     }
 
     var hasDate = mapping.date != null && mapping.date >= 0;
     var hasAmount = (mapping.amount != null && mapping.amount >= 0) || (mapping.paid != null && mapping.paid >= 0);
     var hasProfile = (mapping.total != null && mapping.total >= 0) ||
-      (mapping.monthly != null && mapping.monthly >= 0) ||
-      (mapping.down != null && mapping.down >= 0);
+      (mapping.monthly != null && mapping.monthly >= 0) || (mapping.down != null && mapping.down >= 0);
     var mode = opts.mode || ((hasDate && hasAmount && !hasProfile) ? 'payments' : 'customers');
     /* في ملف بيانات العملاء عمود «المدفوع» معناه إجمالي المدفوع من العميل،
        وفي ملف الدفعات معناه مبلغ الدفعة. نطبّع الربط حسب الوضع. */
@@ -759,16 +992,23 @@
     var records = [];
     var skipped = 0;
     var done = {};
-    var headerKey = headers.map(norm).join('|');
-    for (var i = headerRow + 1; i < table.length; i++) {
+    var headerKey = headerless ? '' : headers.map(norm).join('|');
+    var prevName = '';
+    var prevRow = -99;
+    var firstData = headerless ? 0 : headerRow + 1;
+    for (var i = firstData; i < table.length; i++) {
       var row = table[i] || [];
       /* صف عناوين متكرر جوه نفس الملف (بيحصل كتير في PDF وملفات الويندوز) */
       if (headerKey && row.map(norm).join('|') === headerKey) { skipped++; continue; }
-      var name = cell(row, mapping.name);
-      if (!name) { skipped++; continue; }
-      /* صفوف إجماليات/عناوين مكررة */
-      var low = norm(name);
-      if (low === 'الاجمالي' || low === 'total' || low === 'المجموع' || low === 'sum') { skipped++; continue; }
+      var name = cleanName(cell(row, mapping.name));
+      if (!name && prevName && i === prevRow + 1 && mapping.name != null) {
+        /* خلية الاسم مدمجة في Excel — الاسم بيتكرر بصريًا مرة واحدة بس */
+        var hasData = ['phone', 'phone2', 'total', 'monthly', 'down', 'paid', 'rest', 'amount', 'date'].some(function (f) {
+          return mapping[f] != null && cell(row, mapping[f]) !== '';
+        });
+        if (hasData) name = prevName;
+      }
+      if (!name || (mapping.name != null && isFooterRow(name))) { skipped++; continue; }
       var rec;
       if (mode === 'payments') {
         var amt = toNumber(cell(row, mapping.amount != null ? mapping.amount : mapping.paid));
@@ -776,7 +1016,7 @@
         if (!(amt > 0)) { skipped++; continue; }
         rec = {
           name: name,
-          phone: cell(row, mapping.phone),
+          phone: phoneValue(cell(row, mapping.phone)),
           date: dt || '',
           amount: amt,
           note: cell(row, mapping.note)
@@ -784,9 +1024,9 @@
       } else {
         rec = {
           name: name,
-          phone: cell(row, mapping.phone),
-          phone2: cell(row, mapping.phone2),
-          nationalId: cell(row, mapping.nationalId),
+          phone: phoneValue(cell(row, mapping.phone)),
+          phone2: phoneValue(cell(row, mapping.phone2)),
+          nationalId: latinDigits(cell(row, mapping.nationalId)).replace(/\D/g, ''),
           address: cell(row, mapping.address),
           total: toNumber(cell(row, mapping.total)),
           down: toNumber(cell(row, mapping.down)),
@@ -799,15 +1039,24 @@
           rest: toNumber(cell(row, mapping.rest)),
           note: cell(row, mapping.note)
         };
-        if (!rec.total && !rec.monthly && !rec.down && !rec.paid && !rec.duration) {
-          /* صف فيه اسم بس — نستورده كعميل بدون مبالغ بدل ما نرميه */
-          rec.total = 0;
-        }
+        if (!rec.total && !rec.monthly && !rec.down && !rec.paid && !rec.duration) rec.total = 0;
       }
       var dedupe = mode + '|' + norm(name) + '|' + (rec.date || '') + '|' + (rec.amount || rec.total || 0);
       if (done[dedupe]) { skipped++; continue; }
       done[dedupe] = true;
+      prevName = name;
+      prevRow = i;
       records.push(rec);
+    }
+
+    if (mapping.name == null) warnings.push('مفيش عمود «اسم العميل» اتعرّف عليه — اختاره بنفسك من قائمة الأعمدة تحت.');
+    if (mode === 'customers' && (mapping.phone == null || mapping.phone < 0)) {
+      warnings.push('مفيش عمود رقم هاتف — العملاء هيتضافوا بأسمائهم بس، وممكن يتكرروا لو الاسم مكتوب بصيغتين.');
+    }
+    if (!records.length) {
+      warnings.push(headerless
+        ? 'مفيش صفوف صالحة — اختار صف العناوين يدويًا (أو اربط عمود الاسم) من الشاشة دي.'
+        : 'مفيش صفوف صالحة — راجع «اسم العميل» ورقم صف العناوين تحت.');
     }
 
     var mappedFields = Object.keys(mapping).filter(function (k) {
@@ -816,8 +1065,11 @@
 
     return {
       headerRow: headerRow,
+      headerless: headerless,
       headers: headers,
       mapping: mapping,
+      confidence: confidence,
+      warnings: warnings,
       mode: mode,
       records: records,
       skipped: skipped,
@@ -834,6 +1086,13 @@
     parseDelimited: parseDelimited,
     parseXlsx: parseXlsx,
     analyze: analyze,
+    detectHeaderRow: detectHeaderRow,
+    profileColumn: profileColumn,
+    inferFromContent: inferFromContent,
+    normPhone: normPhone,
+    phoneValue: phoneValue,
+    cleanName: cleanName,
+    isFooterRow: isFooterRow,
     decodeText: decodeText,
     inflateRawJS: inflateRawJS,
     toNumber: toNumber,

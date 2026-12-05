@@ -10986,7 +10986,8 @@
         }).join('') + '</select></label>';
     }
 
-    var headerInput = '<label class="field"><span>رقم صف العناوين</span><input type="number" id="importHeaderRow" min="1" step="1" value="' + (analysis.headerRow + 1) + '" /></label>';
+    var headerInput = '<label class="field"><span>رقم صف العناوين' + (analysis.headerRow < 0 ? ' — مفيش عناوين (0)' : '') +
+      '</span><input type="number" id="importHeaderRow" min="0" step="1" value="' + (analysis.headerRow + 1) + '" /></label>';
 
     var modeSel = '<label class="field"><span>نوع البيانات في الملف</span><select id="importMode">' +
       '<option value="">تلقائي — ' + (analysis.mode === 'payments' ? 'دفعات تحصيل' : 'بيانات عملاء') + '</option>' +
@@ -10995,7 +10996,9 @@
       '</select></label>';
 
     var mapHtml = analysis.headers.map(function (h, i) {
-      return '<label class="field"><span>عمود ' + (i + 1) + (String(h || '').trim() ? ': ' + esc(h) : ' — بدون عنوان') + '</span>' +
+      var conf = analysis.confidence && analysis.confidence[st.colFields[i]];
+      var approx = conf != null && conf < 0.75 ? ' <b title="اتعرّف عليه من نوع البيانات — راجعه">≈ تقريبي</b>' : '';
+      return '<label class="field"><span>عمود ' + (i + 1) + (String(h || '').trim() ? ': ' + esc(h) : ' — بدون عنوان') + approx + '</span>' +
         '<select data-import-map="' + i + '">' + importFieldOptions(st.colFields[i] || '') + '</select></label>';
     }).join('');
 
@@ -11029,7 +11032,12 @@
       '<span class="import-chip"><b>' + mappedLabels.length + '</b> عمود اتعرف عليه</span>' +
       '</div>';
 
+    var warnHtml = (analysis.warnings && analysis.warnings.length)
+      ? '<div class="import-warn">' + analysis.warnings.map(function (w) { return '<p>' + esc(w) + '</p>'; }).join('') + '</div>'
+      : '';
+
     box.innerHTML =
+      warnHtml +
       '<div class="import-toolbar">' + sheetSel + headerInput + modeSel + '</div>' +
       '<div class="import-map">' + mapHtml + '</div>' +
       chips + previewTable +
@@ -11152,13 +11160,20 @@
     }
     importStatusHTML('جارٍ قراءة الملف وتحليل الأعمدة… (' + esc(f.name) + ')', 'busy');
     NizamImport.parseFile(f).then(function (res) {
-      var rows = (res.tables[0] && res.tables[0].rows) || [];
-      var auto = NizamImport.analyze(rows, {});
+      /* نختار الورقة اللي فيها جدول عملاء حقيقي — مش أول ورقة بالضرورة */
+      var bestIndex = 0, bestScore = -1, bestAuto = null;
+      res.tables.forEach(function (t, i) {
+        var a = NizamImport.analyze((t && t.rows) || [], {});
+        var score = a.records.length + (a.mapping.name != null ? 100 : 0) + (a.mapping.phone != null ? 10 : 0);
+        if (score > bestScore) { bestScore = score; bestIndex = i; bestAuto = a; }
+      });
+      var rows = (res.tables[bestIndex] && res.tables[bestIndex].rows) || [];
+      var auto = bestAuto || NizamImport.analyze(rows, {});
       importState = {
         name: res.name,
         kind: res.kind,
         tables: res.tables,
-        tableIndex: 0,
+        tableIndex: bestIndex,
         headerRow: auto.headerRow,
         colFields: importColsFromMapping(auto.mapping),
         modeOverride: '',
@@ -11189,8 +11204,8 @@
     }
     if (t.id === 'importHeaderRow') {
       var n = parseInt(t.value, 10);
-      if (!(n >= 1)) return;
-      importState.headerRow = n - 1;
+      if (!(n >= 0)) return;
+      importState.headerRow = n >= 1 ? n - 1 : -1;
       var tRows = (importState.tables[importState.tableIndex] || {}).rows || [];
       var a2 = NizamImport.analyze(tRows, { headerRow: importState.headerRow });
       importState.colFields = importColsFromMapping(a2.mapping);
