@@ -10823,6 +10823,151 @@
     return out;
   }
 
+  /* ---------- الموردون والشركاء: كل صف في الملف بيتحول لكيان حقيقي ----------
+     الملف فيه «مشتريات/مدفوع/باقي»؛ بنحوّلها لحركات في كشف حساب المورد
+     عشان الباقي يتحسب من محرك الحسابات نفسه مش من رقم مكتوب في الملف. */
+  function importSupplierAmounts(r) {
+    var total = Number(r.total || 0);
+    var paid = Number(r.paid || 0);
+    var rest = Number(r.rest || 0);
+    if (!(total > 0) && (paid > 0 || rest > 0)) total = paid + rest;
+    if (!(paid > 0) && total > 0 && rest > 0) paid = Math.max(total - rest, 0);
+    if (!(rest > 0) && total > 0) rest = Math.max(total - paid, 0);
+    return { total: importRound2(total), paid: importRound2(paid), rest: importRound2(rest) };
+  }
+
+  function importSupplierTx(s, r) {
+    var a = importSupplierAmounts(r);
+    s.tx = Array.isArray(s.tx) ? s.tx : [];
+    var date = r.date || todayISO();
+    function push(desc, inc, pd) {
+      inc = importRound2(inc);
+      pd = importRound2(pd);
+      if (!(inc > 0) && !(pd > 0)) return;
+      var dup = s.tx.some(function (t) {
+        return String(t.date || '') === String(date) &&
+          Math.abs(Number(t.incoming || 0) - inc) < 0.005 &&
+          Math.abs(Number(t.paid || 0) - pd) < 0.005;
+      });
+      if (dup) return;
+      s.tx.push({ date: date, no: '', desc: desc, incoming: inc, paid: pd });
+    }
+    push('مشتريات مستوردة من ملف', a.total, 0);
+    push('مدفوع مستورد من ملف', 0, a.paid);
+  }
+
+  function buildImportedSupplier(r) {
+    var s = {
+      name: r.name,
+      job: r.job || '',
+      phone: r.phone || '',
+      address: r.address || '',
+      note: r.note || '',
+      tx: []
+    };
+    importSupplierTx(s, r);
+    return s;
+  }
+
+  function mergeImportedSupplier(s, r) {
+    if (!s.phone && r.phone) s.phone = r.phone;
+    if (!s.address && r.address) s.address = r.address;
+    if (!s.job && r.job) s.job = r.job;
+    if (r.note && s.note !== r.note) s.note = s.note ? s.note + ' — ' + r.note : r.note;
+    importSupplierTx(s, r);
+  }
+
+  function buildImportedPartner(r) {
+    var share = Number(r.share || 0);
+    return {
+      name: r.name,
+      role: r.role || 'شريك',
+      share: share > 0 && share <= 100 ? share : null,
+      capital: importRound2(r.capital),
+      withdrawals: importRound2(r.withdrawals),
+      note: r.note || '',
+      profits: []
+    };
+  }
+
+  function mergeImportedPartner(p, r) {
+    if (!p.role && r.role) p.role = r.role;
+    var share = Number(r.share || 0);
+    if (!(Number(p.share || 0) > 0) && share > 0 && share <= 100) p.share = share;
+    if (!(Number(p.capital || 0) > 0) && Number(r.capital || 0) > 0) p.capital = importRound2(r.capital);
+    if (!(Number(p.withdrawals || 0) > 0) && Number(r.withdrawals || 0) > 0) p.withdrawals = importRound2(r.withdrawals);
+    if (r.note && p.note !== r.note) p.note = p.note ? p.note + ' — ' + r.note : r.note;
+  }
+
+  /* تحويل سجلات ملف واحد إلى القسم الصح + دمج الموجود بدل تكراره */
+  function importApplyEntity(entity, records, mode) {
+    var out = { entity: entity, created: 0, merged: 0, pays: 0, unmatched: 0, dupPays: 0, names: [] };
+
+    if (entity === 'suppliers') {
+      var sups = getSuppliers();
+      var sidx = importIndex(sups);
+      records.forEach(function (r) {
+        var found = importFind(sidx, r);
+        if (found) { mergeImportedSupplier(found, r); out.merged++; }
+        else {
+          var entry = buildImportedSupplier(r);
+          sups.unshift(entry);
+          sidx.add(entry);
+          out.created++;
+        }
+      });
+      if (out.created || out.merged) saveSuppliers(sups);
+      return out;
+    }
+
+    if (entity === 'partners') {
+      var pts = getPartners();
+      var pidx = importIndex(pts);
+      records.forEach(function (r) {
+        var found = importFind(pidx, r);
+        if (found) { mergeImportedPartner(found, r); out.merged++; }
+        else {
+          var entry = buildImportedPartner(r);
+          pts.push(entry);
+          pidx.add(entry);
+          out.created++;
+        }
+      });
+      if (out.created || out.merged) savePartners(pts);
+      return out;
+    }
+
+    /* عملاء */
+    var list = getCustomers();
+    var idx = importIndex(list);
+    records.forEach(function (r) {
+      if (mode === 'payments') {
+        var target = importFind(idx, r);
+        if (!target) { out.unmatched++; if (out.names.length < 5) out.names.push(r.name); return; }
+        target.payments = Array.isArray(target.payments) ? target.payments : [];
+        var d = String(r.date || '');
+        var isDup = target.payments.some(function (p) {
+          return String(p.date || '') === d && Math.abs(Number(p.amount || 0) - Number(r.amount || 0)) < 0.005;
+        });
+        if (isDup) { out.dupPays++; return; }
+        target.payments.push({ date: d || todayISO(), amount: Number(r.amount || 0), no: target.payments.length + 1, note: r.note || 'استيراد من ملف' });
+        refreshImportedTotals(target);
+        out.pays++;
+        return;
+      }
+      var found = importFind(idx, r);
+      if (found) { mergeImportedCustomer(found, r); out.merged++; }
+      else {
+        var entry = buildImportedCustomer(r);
+        list.unshift(entry);
+        idx.add(entry);
+        out.created++;
+      }
+    });
+    if (out.created || out.merged || out.pays) saveCustomers(list);
+    return out;
+  }
+
   function buildImportedCustomer(r) {
     var total = Number(r.total || 0);
     var down = Number(r.down || 0);
@@ -10958,16 +11103,21 @@
     var st = importState;
     var table = st.tables[st.tableIndex] || { name: '', rows: [] };
     var mapping = importMappingFromCols(st.colFields);
-    var analysis = NizamImport.analyze(table.rows, { headerRow: st.headerRow, mapping: mapping });
-    if (st.modeOverride && st.modeOverride !== analysis.mode) {
-      analysis = NizamImport.analyze(table.rows, { headerRow: st.headerRow, mapping: mapping, mode: st.modeOverride });
-    }
+    var aopts = { headerRow: st.headerRow, mapping: mapping, sheetName: table.name || '' };
+    if (st.entityOverride) aopts.entity = st.entityOverride;
+    if (st.modeOverride) aopts.mode = st.modeOverride;
+    var analysis = NizamImport.analyze(table.rows, aopts);
     st.result = analysis;
 
-    var list = getCustomers();
+    var ent = analysis.entity || 'customers';
+    var list = ent === 'suppliers' ? getSuppliers() : ent === 'partners' ? getPartners() : getCustomers();
     var idx = importIndex(list);
     var created = 0, merged = 0, pays = 0, unmatched = 0, distributed = 0;
     analysis.records.forEach(function (r) {
+      if (ent !== 'customers') {
+        if (importFind(idx, r)) merged++; else created++;
+        return;
+      }
       if (analysis.mode === 'payments') {
         if (importFind(idx, r)) pays++; else unmatched++;
       } else if (importFind(idx, r)) merged++;
@@ -10989,11 +11139,26 @@
     var headerInput = '<label class="field"><span>رقم صف العناوين' + (analysis.headerRow < 0 ? ' — مفيش عناوين (0)' : '') +
       '</span><input type="number" id="importHeaderRow" min="0" step="1" value="' + (analysis.headerRow + 1) + '" /></label>';
 
-    var modeSel = '<label class="field"><span>نوع البيانات في الملف</span><select id="importMode">' +
-      '<option value="">تلقائي — ' + (analysis.mode === 'payments' ? 'دفعات تحصيل' : 'بيانات عملاء') + '</option>' +
-      '<option value="customers"' + (st.modeOverride === 'customers' ? ' selected' : '') + '>بيانات عملاء (كل صف عميل كامل)</option>' +
-      '<option value="payments"' + (st.modeOverride === 'payments' ? ' selected' : '') + '>دفعات تحصيل (كل صف دفعة لعميل)</option>' +
+    var modeSel = ent === 'customers'
+      ? '<label class="field"><span>شكل الصفوف في الملف</span><select id="importMode">' +
+          '<option value="">تلقائي — ' + (analysis.mode === 'payments' ? 'دفعات تحصيل' : 'بيانات عملاء') + '</option>' +
+          '<option value="customers"' + (st.modeOverride === 'customers' ? ' selected' : '') + '>بيانات عملاء (كل صف عميل كامل)</option>' +
+          '<option value="payments"' + (st.modeOverride === 'payments' ? ' selected' : '') + '>دفعات تحصيل (كل صف دفعة لعميل)</option>' +
+          '</select></label>'
+      : '';
+
+    var entitySel = '<label class="field"><span>نوع البيانات في هذا الملف</span><select id="importEntity">' +
+      '<option value="">تلقائي — ' + esc(NizamImport.ENTITY_LABELS[ent] || 'عملاء') + '</option>' +
+      '<option value="customers"' + (st.entityOverride === 'customers' ? ' selected' : '') + '>عملاء</option>' +
+      '<option value="suppliers"' + (st.entityOverride === 'suppliers' ? ' selected' : '') + '>موردون</option>' +
+      '<option value="partners"' + (st.entityOverride === 'partners' ? ' selected' : '') + '>شركاء</option>' +
       '</select></label>';
+
+    var entityNote = ent === 'customers'
+      ? ''
+      : '<p class="import-note"><b>اتعرّف عليه كـ«' + esc(NizamImport.ENTITY_LABELS[ent]) + '»</b>' +
+        (analysis.entitySignals && analysis.entitySignals.length ? ' (' + esc(analysis.entitySignals.slice(0, 2).join('، ')) + ')' : '') +
+        ' — السجلات دي هتتحفظ في قسم «' + esc(NizamImport.ENTITY_LABELS[ent]) + '» مش قسم العملاء. غيّر النوع من القائمة لو مش صح.</p>';
 
     var mapHtml = analysis.headers.map(function (h, i) {
       var conf = analysis.confidence && analysis.confidence[st.colFields[i]];
@@ -11002,8 +11167,12 @@
         '<select data-import-map="' + i + '">' + importFieldOptions(st.colFields[i] || '') + '</select></label>';
     }).join('');
 
-    var showFields = ['name', 'phone', 'total', 'down', 'monthly', 'duration', 'dueDay', 'startDate', 'paid', 'rest', 'date', 'amount', 'note', 'status', 'address']
-      .filter(function (f) { return mapping[f] != null && mapping[f] >= 0; });
+    var fieldOrder = ent === 'suppliers'
+      ? ['name', 'phone', 'address', 'job', 'total', 'paid', 'rest', 'date', 'note']
+      : ent === 'partners'
+        ? ['name', 'phone', 'role', 'share', 'capital', 'withdrawals', 'note']
+        : ['name', 'phone', 'total', 'down', 'monthly', 'duration', 'dueDay', 'startDate', 'paid', 'rest', 'date', 'amount', 'note', 'status', 'address'];
+    var showFields = fieldOrder.filter(function (f) { return mapping[f] != null && mapping[f] >= 0; });
     var previewRows = analysis.records.slice(0, 10).map(function (r, i) {
       return '<tr><td>' + (i + 1) + '</td>' + showFields.map(function (f) {
         var v = r[f];
@@ -11021,12 +11190,18 @@
         ' لو ده ملف PDF قد يكون صورة ممسوحة (مش نص) — حوّله لـ Excel.</p>';
 
     var chips = '<div class="import-summary">' +
-      (analysis.mode === 'payments'
-        ? '<span class="import-chip import-chip--in"><b>' + pays + '</b> دفعة هتتضاف لعملاء موجودين</span>' +
-          '<span class="import-chip import-chip--out"><b>' + unmatched + '</b> دفعة لعملاء غير موجودين (هتتجاهل)</span>'
-        : '<span class="import-chip import-chip--in"><b>' + created + '</b> عميل جديد</span>' +
-          '<span class="import-chip import-chip--warn"><b>' + merged + '</b> عميل موجود هيتم دمج بياناته</span>' +
-          '<span class="import-chip import-chip--in"><b>' + distributed + '</b> دفعة قديمة هتتوزع على شهورها</span>') +
+      (ent === 'suppliers'
+        ? '<span class="import-chip import-chip--in"><b>' + created + '</b> مورد جديد</span>' +
+          '<span class="import-chip import-chip--warn"><b>' + merged + '</b> مورد موجود هيتم دمج حركاته</span>'
+        : ent === 'partners'
+          ? '<span class="import-chip import-chip--in"><b>' + created + '</b> شريك جديد</span>' +
+            '<span class="import-chip import-chip--warn"><b>' + merged + '</b> شريك موجود هيتم تحديث بياناته</span>'
+          : (analysis.mode === 'payments'
+            ? '<span class="import-chip import-chip--in"><b>' + pays + '</b> دفعة هتتضاف لعملاء موجودين</span>' +
+              '<span class="import-chip import-chip--out"><b>' + unmatched + '</b> دفعة لعملاء غير موجودين (هتتجاهل)</span>'
+            : '<span class="import-chip import-chip--in"><b>' + created + '</b> عميل جديد</span>' +
+              '<span class="import-chip import-chip--warn"><b>' + merged + '</b> عميل موجود هيتم دمج بياناته</span>' +
+              '<span class="import-chip import-chip--in"><b>' + distributed + '</b> دفعة قديمة هتتوزع على شهورها</span>')) +
       '<span class="import-chip"><b>' + analysis.skipped + '</b> صف متجاهل (بدون اسم أو مكرر)</span>' +
       '<span class="import-chip"><b>' + analysis.records.length + '</b> صف صالح</span>' +
       '<span class="import-chip"><b>' + mappedLabels.length + '</b> عمود اتعرف عليه</span>' +
@@ -11038,93 +11213,118 @@
 
     box.innerHTML =
       warnHtml +
-      '<div class="import-toolbar">' + sheetSel + headerInput + modeSel + '</div>' +
+      '<div class="import-toolbar">' + sheetSel + headerInput + entitySel + modeSel + '</div>' +
+      entityNote +
       '<div class="import-map">' + mapHtml + '</div>' +
       chips + previewTable +
       '<p class="import-note">' +
-        (analysis.mode === 'payments'
-          ? 'وضع الدفعات: كل صف بيتضاف كدفعة بعميل موجود بنفس رقم الهاتف (أو الاسم لو مفيش رقم) — والعميل غير الموجود مش هيتعمل لوحده من دفعة. '
-          : 'وضع العملاء: العميل الموجود بنفس رقم الهاتف (أو الاسم لو مفيش رقم) هيتم استكمال بياناته الناقصة بدل تكراره. ' +
-            'والمبلغ المدفوع القديم بيتوزع على شهوره بدءًا من «تاريخ البدء» ويوم التحصيل، عشان حالة الشهور تطلع مضبوطة. ') +
+        (ent === 'suppliers'
+          ? 'وضع الموردين: كل صف بيتحول لحركة في كشف حساب المورد — «مشتريات» بقيمة التعاقد/التوريد و«مدفوع» بالمبلغ المسدد، والباقي بيتحسب تلقائي. المورد الموجود بنفس الهاتف أو الاسم هيتم دمج حركاته بدل تكراره. '
+            : ent === 'partners'
+              ? 'وضع الشركاء: كل صف بيتحول لشريك بحصته ورأس ماله ومسحوباته. الشريك الموجود بنفس الاسم هيتم تحديث بياناته بدل تكراره. '
+              : (analysis.mode === 'payments'
+                ? 'وضع الدفعات: كل صف بيتضاف كدفعة بعميل موجود بنفس رقم الهاتف (أو الاسم لو مفيش رقم) — والعميل غير الموجود مش هيتعمل لوحده من دفعة. '
+                : 'وضع العملاء: العميل الموجود بنفس رقم الهاتف (أو الاسم لو مفيش رقم) هيتم استكمال بياناته الناقصة بدل تكراره. ' +
+                  'والمبلغ المدفوع القديم بيتوزع على شهوره بدءًا من «تاريخ البدء» ويوم التحصيل، عشان حالة الشهور تطلع مضبوطة. ')) +
         'الاستيراد بيسجل نسخة رجوع قبل الحفظ، ويقدر ترجع من «سجل العمليات».' +
       '</p>' +
       '<div class="form__actions">' +
         '<button type="button" class="btn btn--primary" id="importApplyBtn"' + (analysis.records.length ? '' : ' disabled') + '>' +
-          '<svg viewBox="0 0 24 24" class="ico"><use href="#ic-check"/></svg> إضافة إلى قاعدة البيانات (' + analysis.records.length + ')' +
+          '<svg viewBox="0 0 24 24" class="ico"><use href="#ic-check"/></svg> إضافة إلى قسم «' + esc(NizamImport.ENTITY_LABELS[ent] || 'العملاء') + '» (' + analysis.records.length + ')' +
         '</button>' +
+        (st.tables.length > 1
+          ? '<button type="button" class="btn btn--ghost" id="importAllSheetsBtn">استيراد كل أوراق الملف وتوزيعها تلقائياً</button>'
+          : '') +
       '</div>';
+  }
+
+  function importClearPreview() {
+    importState = null;
+    var reset = $('#importDataReset');
+    if (reset) reset.hidden = true;
+    var prev = $('#importDataPreview');
+    if (prev) prev.innerHTML = '';
+  }
+
+  function importSummaryMsg(out) {
+    var noun = out.entity === 'suppliers' ? 'مورد' : out.entity === 'partners' ? 'شريك' : 'عميل';
+    var msg = 'تم الاستيراد ✓ — ';
+    if (out.created) msg += out.created + ' ' + noun + ' جديد، ';
+    if (out.merged) msg += out.merged + ' ' + noun + ' تم دمج بياناته، ';
+    if (out.pays) msg += out.pays + ' دفعة تحصيل، ';
+    if (out.unmatched) msg += out.unmatched + ' دفعة لأطراف غير موجودة اتجاهلت، ';
+    if (out.dupPays) msg += out.dupPays + ' دفعة مكررة اتجاهلت، ';
+    msg = msg.replace(/،\s*$/, '') + '.';
+    if (out.names && out.names.length) msg += ' <br />غير موجودين: ' + esc(out.names.join('، ')) + (out.unmatched > out.names.length ? ' وآخرين' : '');
+    return msg;
   }
 
   function runImport() {
     var st = importState;
     var res = st && st.result;
     if (!res || !res.records.length) { toast('لا توجد صفوف صالحة للاستيراد', true); return; }
-    var list = getCustomers();
-    var idx = importIndex(list);
-    var created = 0, merged = 0, pays = 0, unmatched = 0, dupPays = 0;
-    var unmatchedNames = [];
+    var ent = res.entity || 'customers';
 
     try { guardHistoryPush('قبل استيراد بيانات من ملف'); } catch (eH) {}
 
-    res.records.forEach(function (r) {
-      if (res.mode === 'payments') {
-        var target = importFind(idx, r);
-        if (!target) {
-          unmatched++;
-          if (unmatchedNames.length < 5) unmatchedNames.push(r.name);
-          return;
-        }
-        target.payments = Array.isArray(target.payments) ? target.payments : [];
-        var d = String(r.date || '');
-        var isDup = target.payments.some(function (p) {
-          return String(p.date || '') === d && Math.abs(Number(p.amount || 0) - Number(r.amount || 0)) < 0.005;
-        });
-        if (isDup) { dupPays++; return; }
-        target.payments.push({ date: d || todayISO(), amount: Number(r.amount || 0), no: target.payments.length + 1, note: r.note || 'استيراد من ملف' });
-        refreshImportedTotals(target);
-        pays++;
-        return;
-      }
-      var found = importFind(idx, r);
-      if (found) { mergeImportedCustomer(found, r); merged++; }
-      else {
-        var entry = buildImportedCustomer(r);
-        list.unshift(entry);
-        idx.add(entry);
-        created++;
-      }
-    });
+    var out = importApplyEntity(ent, res.records, res.mode);
 
-    if (!created && !merged && !pays) {
+    if (!out.created && !out.merged && !out.pays) {
       importStatusHTML('مفيش أي صف اتضاف — ' +
-        (unmatched ? '(' + unmatched + ' دفعة لعملاء غير موجودين: ' + esc(unmatchedNames.join('، ')) + ') ' : '') +
-        (dupPays ? '(' + dupPays + ' دفعة موجودة بالفعل) ' : '') +
-        'راجع اختيار الأعمدة أو استورد بيانات العملاء الأول.', 'error');
+        (out.unmatched ? '(' + out.unmatched + ' سجل غير مرتبط بطرف موجود: ' + esc(out.names.join('، ')) + ') ' : '') +
+        (out.dupPays ? '(' + out.dupPays + ' سجل موجود بالفعل) ' : '') +
+        'راجع اختيار الأعمدة أو نوع البيانات.', 'error');
       return;
     }
 
-    saveCustomers(list);
-    renderHomeStats();
-    safeRun(function () { renderCustomers(); }, 'العملاء بعد الاستيراد');
-    safeRun(function () { renderCollection(colFilter()); renderCollectionSummary(); }, 'التحصيل بعد الاستيراد');
+    try { renderHomeStats(); } catch (e1) {}
+    safeRun(function () { refreshAllViews(); }, 'تحديث الشاشات بعد الاستيراد');
 
-    var msg = 'تم الاستيراد ✓ — ';
-    if (created) msg += created + ' عميل جديد، ';
-    if (merged) msg += merged + ' عميل تم دمج بياناته، ';
-    if (pays) msg += pays + ' دفعة تحصيل، ';
-    if (unmatched) msg += unmatched + ' دفعة لعملاء غير موجودين اتجاهلت، ';
-    if (dupPays) msg += dupPays + ' دفعة مكررة اتجاهلت، ';
-    msg = msg.replace(/،\s*$/, '') + '.';
-    if (unmatchedNames.length) msg += ' <br />عملاء غير موجودين: ' + esc(unmatchedNames.join('، ')) + (unmatched > unmatchedNames.length ? ' وآخرين' : '');
-    msg += '<br /><button type="button" class="btn btn--ghost btn--sm" data-go="collection" style="margin-top:8px">فتح شاشة التحصيل</button>';
+    var msg = importSummaryMsg(out);
+    if (ent === 'customers' && out.pays) {
+      msg += '<br /><button type="button" class="btn btn--ghost btn--sm" data-go="collection" style="margin-top:8px">فتح شاشة التحصيل</button>';
+    }
 
-    importState = null;
-    var reset = $('#importDataReset');
-    if (reset) reset.hidden = true;
-    var prev = $('#importDataPreview');
-    if (prev) prev.innerHTML = '';
+    importClearPreview();
     importStatusHTML(msg, 'ok');
-    toast('تم استيراد ' + (created + merged + pays) + ' سجل من الملف ✓');
+    toast('تم استيراد ' + (out.created + out.merged + out.pays) + ' سجل في «' + (NizamImport.ENTITY_LABELS[ent] || 'العملاء') + '» ✓');
+  }
+
+  /* ملف فيه أكتر من ورقة: كل ورقة بتتوزّع على قسمها بنفسها */
+  function runImportAllSheets() {
+    var st = importState;
+    if (!st || !st.tables || !st.tables.length) return;
+    try { guardHistoryPush('قبل استيراد كل أوراق الملف'); } catch (eH) {}
+
+    var total = { created: 0, merged: 0, pays: 0, unmatched: 0, dupPays: 0, names: [], sheets: 0, parts: {} };
+    st.tables.forEach(function (tbl) {
+      var a = NizamImport.analyze((tbl && tbl.rows) || [], { sheetName: (tbl && tbl.name) || '' });
+      if (!a.records.length) return;
+      var out = importApplyEntity(a.entity, a.records, a.mode);
+      total.sheets++;
+      total.created += out.created;
+      total.merged += out.merged;
+      total.pays += out.pays;
+      total.unmatched += out.unmatched;
+      total.dupPays += out.dupPays;
+      if (out.names.length) total.names = total.names.concat(out.names).slice(0, 5);
+      var lbl = NizamImport.ENTITY_LABELS[a.entity] || a.entity;
+      total.parts[lbl] = (total.parts[lbl] || 0) + out.created + out.merged + out.pays;
+    });
+
+    if (!total.created && !total.merged && !total.pays) {
+      importStatusHTML('مفيش أي صف اتضاف من أوراق الملف — راجع الأعمدة أو نوع البيانات.', 'error');
+      return;
+    }
+
+    try { renderHomeStats(); } catch (e1) {}
+    safeRun(function () { refreshAllViews(); }, 'تحديث الشاشات بعد الاستيراد');
+
+    var parts = Object.keys(total.parts).map(function (k) { return total.parts[k] + ' في «' + k + '»'; }).join('، ');
+    importClearPreview();
+    importStatusHTML('تم استيراد <b>' + total.sheets + '</b> ورقة وتوزيعها على أقسامها ✓ — ' + esc(parts) +
+      (total.dupPays ? ' — و' + total.dupPays + ' سجل مكرر اتجاهل.' : '.'), 'ok');
+    toast('تم استيراد ' + (total.created + total.merged + total.pays) + ' سجل من ' + total.sheets + ' ورقة ✓');
   }
 
   function importSampleFile() {
@@ -11163,12 +11363,12 @@
       /* نختار الورقة اللي فيها جدول عملاء حقيقي — مش أول ورقة بالضرورة */
       var bestIndex = 0, bestScore = -1, bestAuto = null;
       res.tables.forEach(function (t, i) {
-        var a = NizamImport.analyze((t && t.rows) || [], {});
+        var a = NizamImport.analyze((t && t.rows) || [], { sheetName: (t && t.name) || '' });
         var score = a.records.length + (a.mapping.name != null ? 100 : 0) + (a.mapping.phone != null ? 10 : 0);
         if (score > bestScore) { bestScore = score; bestIndex = i; bestAuto = a; }
       });
       var rows = (res.tables[bestIndex] && res.tables[bestIndex].rows) || [];
-      var auto = bestAuto || NizamImport.analyze(rows, {});
+      var auto = bestAuto || NizamImport.analyze(rows, { sheetName: (res.tables[bestIndex] && res.tables[bestIndex].name) || '' });
       importState = {
         name: res.name,
         kind: res.kind,
@@ -11177,6 +11377,7 @@
         headerRow: auto.headerRow,
         colFields: importColsFromMapping(auto.mapping),
         modeOverride: '',
+        entityOverride: '',
         result: null
       };
       importStatusHTML('تم قراءة <b>' + esc(f.name) + '</b> — ' + res.tables.length + ' ورقة، ' + (rows.length || 0) + ' صف. راجع الأعمدة والمعاينة تحت قبل الإضافة.', 'ok');
@@ -11196,9 +11397,23 @@
     if (t.id === 'importSheet') {
       importState.tableIndex = Number(t.value) || 0;
       var rows = (importState.tables[importState.tableIndex] || {}).rows || [];
-      var auto = NizamImport.analyze(rows, {});
+      var sheetName = (importState.tables[importState.tableIndex] || {}).name || '';
+      var auto = NizamImport.analyze(rows, { sheetName: sheetName });
+      if (importState.entityOverride) auto = NizamImport.analyze(rows, { sheetName: sheetName, entity: importState.entityOverride });
       importState.headerRow = auto.headerRow;
       importState.colFields = importColsFromMapping(auto.mapping);
+      renderImportPreview();
+      return;
+    }
+    if (t.id === 'importEntity') {
+      importState.entityOverride = t.value === 'customers' || t.value === 'suppliers' || t.value === 'partners' ? t.value : '';
+      var eRows = (importState.tables[importState.tableIndex] || {}).rows || [];
+      var eName = (importState.tables[importState.tableIndex] || {}).name || '';
+      var eOpts = { sheetName: eName };
+      if (importState.entityOverride) eOpts.entity = importState.entityOverride;
+      var ea = NizamImport.analyze(eRows, eOpts);
+      importState.colFields = importColsFromMapping(ea.mapping);
+      importState.modeOverride = '';
       renderImportPreview();
       return;
     }
@@ -11207,7 +11422,9 @@
       if (!(n >= 0)) return;
       importState.headerRow = n >= 1 ? n - 1 : -1;
       var tRows = (importState.tables[importState.tableIndex] || {}).rows || [];
-      var a2 = NizamImport.analyze(tRows, { headerRow: importState.headerRow });
+      var hOpts = { headerRow: importState.headerRow, sheetName: (importState.tables[importState.tableIndex] || {}).name || '' };
+      if (importState.entityOverride) hOpts.entity = importState.entityOverride;
+      var a2 = NizamImport.analyze(tRows, hOpts);
       importState.colFields = importColsFromMapping(a2.mapping);
       renderImportPreview();
       return;
@@ -11229,6 +11446,7 @@
     var t = e.target;
     if (!t || !t.closest) return;
     if (t.closest('#importApplyBtn')) { runImport(); return; }
+    if (t.closest('#importAllSheetsBtn')) { runImportAllSheets(); return; }
     if (t.closest('#importDataSample')) { importSampleFile(); return; }
     if (t.closest('#importDataReset')) {
       importState = null;

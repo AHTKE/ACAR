@@ -1828,8 +1828,10 @@ body{
 .sidebar.is-collapsed .navlink span,
 .sidebar.is-collapsed .sidebar__label,
 .sidebar.is-collapsed .sidebar__ver{display:none}
-.sidebar.is-collapsed .sidebar__head{justify-content:center;border-bottom:0;padding-bottom:6px}
-.sidebar.is-collapsed .sidebar__collapse{display:none}
+.sidebar.is-collapsed .sidebar__head{flex-direction:column;justify-content:center;gap:8px;border-bottom:0;padding:0 0 6px}
+/* زر الطي لازم يفضل ظاهر في الحالتين — في الوضع المطوي بيتحوّل لزر توسيع */
+.sidebar.is-collapsed .sidebar__collapse{display:grid;margin-inline-start:0;width:32px;height:32px;background:var(--panel-2);border-color:var(--line);color:var(--text)}
+.sidebar.is-collapsed .sidebar__collapse .ico{transform:rotate(180deg)}
 .sidebar.is-collapsed .navlink{justify-content:center;padding:10px 0}
 .sidebar.is-collapsed .navlink--locked::after{position:absolute;top:7px;inset-inline-end:9px;margin:0}
 .sidebar.is-collapsed .sidebar__foot{display:none}

@@ -20,7 +20,8 @@
   var FIELDS = [
     'name', 'phone', 'phone2', 'nationalId', 'address',
     'total', 'down', 'monthly', 'duration', 'dueDay',
-    'startDate', 'status', 'paid', 'rest', 'amount', 'date', 'note'
+    'startDate', 'status', 'paid', 'rest', 'amount', 'date', 'note',
+    'job', 'role', 'incoming', 'share', 'capital', 'withdrawals'
   ];
 
   var FIELD_LABELS = {
@@ -40,8 +41,18 @@
     rest: 'المتبقي / الباقي',
     amount: 'مبلغ الدفعة',
     date: 'تاريخ الدفعة',
-    note: 'ملاحظات'
+    note: 'ملاحظات',
+    job: 'المهنة / التخصص',
+    role: 'الصفة / الدور',
+    incoming: 'قيمة المشتريات / التوريد',
+    share: 'الحصة %',
+    capital: 'رأس المال',
+    withdrawals: 'المسحوبات'
   };
+
+  /* أنواع الأطراف اللي الملف ممكن يكون بيتكلم عنها. الملف بيتوزّع
+     على القسم الصح حسب عنوانه/اسم الورقة/أعمدته. */
+  var ENTITY_LABELS = { customers: 'عملاء', suppliers: 'موردون', partners: 'شركاء' };
 
   /* كلمات العناوين — كل ما يتطابق مع أي واحدة منها يعتبر الحقل ده.
      الترتيب مهم: الأخص قبل الأعم (المبلغ المدفوع مقدم ≠ المدفوع الكلي). */
@@ -60,6 +71,14 @@
     { field: 'paid', words: ['اجمالي المدفوع', 'اجمالي التحصيل', 'اجمالي المسدد', 'المدفوع من العميل', 'المسدد', 'اجمالي الواصل', 'الواصل الكلي', 'total paid', 'paid total', 'amount paid', 'collected total'] },
     { field: 'rest', words: ['المتبقي للتحصيل', 'المتبقي عليه', 'المتبقي', 'المتبقى', 'الباقي للتحصيل', 'الباقي', 'الباقى', 'الرصيد المتبقي', 'الرصيد', 'المديونيه', 'المتاخر', 'متاخر', 'المتأخرات', 'remaining', 'balance', 'outstanding', 'due balance'] },
     { field: 'amount', words: ['مبلغ الدفعه', 'قيمه الدفعه', 'المبلغ المدفوع', 'المدفوع', 'الدفعه', 'دفعه', 'الواصل', 'المحصل', 'المستلم', 'مبلغ التحصيل', 'قيمه التحصيل', 'amount', 'paid amount', 'payment', 'collected', 'received'] },
+    /* حقول الموردين والشركاء — لازم تيجي قبل «total» عشان
+       «إجمالي المشتريات» مايتفسّرش كإجمالي تعاقد. */
+    { field: 'incoming', words: ['اجمالي المشتريات', 'قيمه المشتريات', 'المشتريات', 'اجمالي التوريد', 'اجمالي التوريدات', 'قيمه التوريد', 'التوريدات', 'التوريد', 'الوارد', 'المشتريات والتوريدات', 'total purchases', 'purchases', 'supplies', 'incoming'] },
+    { field: 'share', words: ['نسبه الشريك', 'نسبه المشاركه', 'حصه الشريك', 'الحصص', 'الحصه', 'النسبه المئويه', 'النسبه', 'share', 'share percent', 'percentage', 'equity share'] },
+    { field: 'capital', words: ['راس المال', 'راسمال', 'راس المال المدفوع', 'capital', 'paid capital'] },
+    { field: 'withdrawals', words: ['المسحوبات', 'مسحوبات', 'السحوبات', 'المسحوب', 'سحب', 'withdrawals', 'withdrawn', 'drawings'] },
+    { field: 'job', words: ['المهنه', 'المهن', 'التخصص', 'النشاط', 'نوع النشاط', 'الوظيفه', 'job', 'profession', 'specialty', 'activity', 'trade'] },
+    { field: 'role', words: ['الدور', 'الصفه', 'المسمي الوظيفي', 'المسمي', 'role', 'position'] },
     { field: 'total', words: ['المبلغ الاجمالي', 'القيمه الاجماليه', 'اجمالي المبلغ', 'المبلغ الكلي', 'الكلي', 'القيمه', 'قيمه التعاقد', 'قيمه العقد', 'قيمه الاجهزه', 'السعر', 'سعر البيع', 'الاجمالي', 'اجمالي', 'المجموع', 'المبلغ', 'total amount', 'grand total', 'amount due', 'contract value', 'total', 'price', 'value'] },
     { field: 'date', words: ['تاريخ الدفعه', 'تاريخ التحصيل', 'تاريخ السداد', 'تاريخ الدفع', 'تاريخ العمليه', 'تاريخ الاستحقاق', 'شهر التحصيل', 'التاريخ', 'تاريخ', 'payment date', 'date'] },
     { field: 'status', words: ['الحاله', 'الوضع', 'حاله العميل', 'حاله السداد', 'status', 'state'] },
@@ -111,6 +130,77 @@
       }
     }
     return best;
+  }
+
+  /* ---------- تحديد نوع الطرف: عملاء / موردون / شركاء ----------
+     الملفات القديمة مابتقولش في عمود واحد «أنا ملف موردين»؛ الدليل
+     بيكون في اسم الورقة، أو سطر العنوان فوق الجدول، أو صيغة الأعمدة.
+     بنجمع الأدلة ونرجّح، ومع أي شك بنرجع «عملاء» بثقة منخفضة
+     والمستخدم يقدر يغيّرها من الواجهة قبل الحفظ. */
+  var ENTITY_WORDS = {
+    suppliers: ['مورد', 'المورد', 'موردون', 'موردين', 'الموردون', 'الموردين', 'مشتريات', 'المشتريات', 'توريد', 'التوريد', 'التوريدات', 'حساب مورد', 'supplier', 'suppliers', 'vendor', 'vendors', 'purchase', 'purchases'],
+    partners: ['شريك', 'الشريك', 'شركاء', 'الشركاء', 'شراكه', 'الشراكه', 'حصص', 'الحصص', 'مسحوبات', 'المسحوبات', 'راس المال', 'راسمال', 'partner', 'partners', 'shareholder', 'shareholders', 'equity'],
+    customers: ['عميل', 'العميل', 'عملاء', 'العملاء', 'مشترك', 'المشترك', 'المشتركين', 'customer', 'customers', 'client', 'clients', 'subscriber', 'subscribers']
+  };
+
+  function entityWordHits(text, words) {
+    var n = ' ' + norm(text) + ' ';
+    if (!n.trim()) return 0;
+    var hits = 0;
+    for (var i = 0; i < words.length; i++) {
+      var w = norm(words[i]);
+      if (w && n.indexOf(w) > -1) hits++;
+    }
+    return hits;
+  }
+
+  function detectEntity(rows, headerRow, headers, sheetName) {
+    var scores = { customers: 0, suppliers: 0, partners: 0 };
+    var signals = [];
+    function add(entity, pts, why) {
+      if (!pts) return;
+      scores[entity] += pts;
+      if (why && signals.indexOf(why) === -1) signals.push(why);
+    }
+    function scan(text, base, label) {
+      if (!text) return;
+      Object.keys(scores).forEach(function (e) {
+        var h = entityWordHits(text, ENTITY_WORDS[e]);
+        if (h) add(e, base + Math.min(h, 2), label + ' — ' + ENTITY_LABELS[e]);
+      });
+    }
+
+    if (sheetName) scan(String(sheetName), 5, 'اسم الورقة');
+
+    /* سطور فوق صف العناوين: عنوان التقرير أو اسم الجهة */
+    var top = headerRow >= 0 ? Math.min(headerRow, 6) : Math.min(rows.length, 4);
+    var titleCells = [];
+    for (var i = 0; i < top; i++) {
+      var r = rows[i];
+      var arr = Array.isArray(r) ? r : (r == null ? [] : [r]);
+      arr.forEach(function (v) {
+        var s = String(v == null ? '' : v).trim();
+        if (s && !/^\d/.test(s)) titleCells.push(s);
+      });
+    }
+    if (titleCells.length) scan(titleCells.join(' — '), 3, 'عنوان الملف');
+
+    var hs = (headers || []).filter(function (h) { return String(h || '').trim(); });
+    if (hs.length) scan(hs.join(' — '), 2, 'أسماء الأعمدة');
+
+    /* دليل قاطع من شكل الأعمدة نفسها */
+    var hf = {};
+    hs.forEach(function (h) { var f = fieldOfHeader(h); if (f) hf[f] = true; });
+    if (hf.share || hf.capital || hf.withdrawals) add('partners', 5, 'أعمدة حصص/رأس مال/مسحوبات');
+    if (hf.incoming || hf.job) add('suppliers', 5, 'أعمدة مشتريات/توريد');
+
+    var entity = 'customers', best = scores.customers;
+    ['suppliers', 'partners'].forEach(function (e) {
+      if (scores[e] > best) { entity = e; best = scores[e]; }
+    });
+    if (scores.customers >= best) { entity = 'customers'; best = scores.customers; }
+    var confidence = best >= 9 ? 1 : best >= 6 ? 0.85 : best > 0 ? 0.6 : 0.3;
+    return { entity: entity, scores: scores, confidence: confidence, signals: signals };
   }
 
   /* ---------- أدوات أرقام وتواريخ ---------- */
@@ -948,6 +1038,11 @@
       for (var hi = 0; hi < width; hi++) if (!headers[hi]) headers[hi] = 'عمود ' + (hi + 1);
     }
 
+    /* نوع الطرف: من opts.entity لو المستخدم اختار، وإلا من الورقة/العنوان/الأعمدة */
+    var entityInfo = detectEntity(table, headerRow, headers, opts.sheetName);
+    var entity = opts.entity || entityInfo.entity;
+    if (opts.entity) entityInfo = { entity: entity, confidence: 1, scores: {}, signals: [] };
+
     var mapping, confidence = {}, warnings = [];
     if (opts.mapping) {
       mapping = {};
@@ -986,6 +1081,8 @@
     var hasProfile = (mapping.total != null && mapping.total >= 0) ||
       (mapping.monthly != null && mapping.monthly >= 0) || (mapping.down != null && mapping.down >= 0);
     var mode = opts.mode || ((hasDate && hasAmount && !hasProfile) ? 'payments' : 'customers');
+    /* الموردون والشركاء ليهم مسار واحد — مفيش «وضع دفعات» لهم */
+    if (entity !== 'customers') mode = 'customers';
     /* في ملف بيانات العملاء عمود «المدفوع» معناه إجمالي المدفوع من العميل،
        وفي ملف الدفعات معناه مبلغ الدفعة. نطبّع الربط حسب الوضع. */
     if (mode === 'customers' && mapping.amount != null && mapping.amount >= 0) {
@@ -1014,7 +1111,39 @@
       }
       if (!name || (mapping.name != null && isFooterRow(name))) { skipped++; continue; }
       var rec;
-      if (mode === 'payments') {
+      if (entity === 'suppliers') {
+        var supTotal = toNumber(cell(row, mapping.incoming != null && mapping.incoming >= 0 ? mapping.incoming : mapping.total));
+        var supPaid = toNumber(cell(row, mapping.paid));
+        var supRest = toNumber(cell(row, mapping.rest));
+        if (!(supTotal > 0) && (supPaid > 0 || supRest > 0)) supTotal = supPaid + supRest;
+        if (!(supRest > 0) && supTotal > 0) supRest = Math.max(supTotal - supPaid, 0);
+        if (!(supPaid > 0) && supTotal > 0 && supRest > 0) supPaid = Math.max(supTotal - supRest, 0);
+        rec = {
+          name: name,
+          phone: phoneValue(cell(row, mapping.phone)),
+          phone2: phoneValue(cell(row, mapping.phone2)),
+          address: cell(row, mapping.address),
+          job: cell(row, mapping.job),
+          total: supTotal,
+          paid: supPaid,
+          rest: supRest,
+          date: toISODate(cell(row, mapping.date)),
+          note: cell(row, mapping.note)
+        };
+      } else if (entity === 'partners') {
+        var pShare = toNumber(cell(row, mapping.share));
+        if (!(pShare > 0) || pShare > 100) pShare = 0;
+        rec = {
+          name: name,
+          phone: phoneValue(cell(row, mapping.phone)),
+          role: cell(row, mapping.role),
+          share: pShare,
+          capital: toNumber(cell(row, mapping.capital != null && mapping.capital >= 0 ? mapping.capital : mapping.total)),
+          withdrawals: toNumber(cell(row, mapping.withdrawals != null && mapping.withdrawals >= 0 ? mapping.withdrawals : mapping.paid)),
+          date: toISODate(cell(row, mapping.date)),
+          note: cell(row, mapping.note)
+        };
+      } else if (mode === 'payments') {
         var amt = toNumber(cell(row, mapping.amount != null ? mapping.amount : mapping.paid));
         var dt = toISODate(cell(row, mapping.date));
         if (!(amt > 0)) { skipped++; continue; }
@@ -1045,7 +1174,7 @@
         };
         if (!rec.total && !rec.monthly && !rec.down && !rec.paid && !rec.duration) rec.total = 0;
       }
-      var dedupe = mode + '|' + norm(name) + '|' + (rec.date || '') + '|' + (rec.amount || rec.total || 0);
+      var dedupe = entity + '|' + mode + '|' + norm(name) + '|' + (rec.date || '') + '|' + (rec.amount || rec.total || rec.capital || 0);
       if (done[dedupe]) { skipped++; continue; }
       done[dedupe] = true;
       prevName = name;
@@ -1053,7 +1182,10 @@
       records.push(rec);
     }
 
-    if (mapping.name == null) warnings.push('مفيش عمود «اسم العميل» اتعرّف عليه — اختاره بنفسك من قائمة الأعمدة تحت.');
+    if (mapping.name == null) {
+      warnings.push('مفيش عمود «اسم ' + (entity === 'suppliers' ? 'المورد' : entity === 'partners' ? 'الشريك' : 'العميل') +
+        '» اتعرّف عليه — اختاره بنفسك من قائمة الأعمدة تحت.');
+    }
     if (mode === 'customers' && (mapping.phone == null || mapping.phone < 0)) {
       warnings.push('مفيش عمود رقم هاتف — العملاء هيتضافوا بأسمائهم بس، وممكن يتكرروا لو الاسم مكتوب بصيغتين.');
     }
@@ -1063,11 +1195,18 @@
         : 'مفيش صفوف صالحة — راجع «اسم العميل» ورقم صف العناوين تحت.');
     }
 
+    if (entity !== 'customers' && !opts.entity && entityInfo.confidence < 0.85) {
+      warnings.push('الملف شكله «' + ENTITY_LABELS[entity] + '» — لو ده مش صح غيّر «نوع البيانات في الملف» من القائمة قبل الإضافة.');
+    }
+
     var mappedFields = Object.keys(mapping).filter(function (k) {
       return mapping[k] != null && mapping[k] >= 0;
     });
 
     return {
+      entity: entity,
+      entityConfidence: entityInfo.confidence,
+      entitySignals: entityInfo.signals || [],
       headerRow: headerRow,
       headerless: headerless,
       headers: headers,
@@ -1084,8 +1223,11 @@
   global.NizamImport = {
     FIELDS: FIELDS,
     FIELD_LABELS: FIELD_LABELS,
+    ENTITY_LABELS: ENTITY_LABELS,
+    ENTITY_WORDS: ENTITY_WORDS,
     norm: norm,
     fieldOfHeader: fieldOfHeader,
+    detectEntity: detectEntity,
     parseFile: parseFile,
     parseDelimited: parseDelimited,
     parseXlsx: parseXlsx,
