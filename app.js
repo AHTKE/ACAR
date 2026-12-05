@@ -3616,7 +3616,8 @@
     return key;
   }
 
-  /* فتح/قفل لوحة من الكود (التحصيل السريع مثلًا) مع حفظ الحالة */
+        /* فتح/قفل لوحة من الكود (التحصيل السريع مثلًا) مع حفظ الحالة.
+         الفتح من الكود بيحصل وقت الحاجة بس (شهر مختار/تعديل دفعة). */
   function accOpenPanel(panel, open) {
     if (!panel || !panel.classList) return;
     panel.classList.toggle('is-open', !!open);
@@ -3643,7 +3644,7 @@
 
   /* كل لوحة (.panel) في التطبيق بتاخد سهم طي/فتح تلقائي:
      - اللوحات اللي معهاش عنوان ولا data-collapse-title بتتسيب زي ما هي (مافيش سهم بلا اسم).
-     - اللوحات المفتوحة افتراضيًا تحتفظ بحالتها؛ والباقي يبقى مفتوح لين المستخدم يقفله.
+     - كل اللوحات تبدأ مقفولة؛ تفتح بالضغط على السهم أو «فتح الكل» أو من الكود عند الحاجة.
      - عشان تمنع سهم قسري: data-collapse="off" أو data-acc-skip. */
   function initCollapsibles(scope) {
     var root = scope || document;
@@ -3653,7 +3654,6 @@
     if (root.nodeType === 1 && root.matches && root.matches('.panel, [data-collapse]')) nodes.push(root);
     Array.prototype.push.apply(nodes, root.querySelectorAll('.panel, [data-collapse]'));
     if (!nodes.length) return;
-    var st = accState();          /* قراءة واحدة للحالة بدل قراءة لكل قسم */
     var views = [];
     Array.prototype.forEach.call(nodes, function (panel) {
       if (!panel || !panel.getAttribute) return;
@@ -3691,9 +3691,10 @@
         '<span class="acc__chev"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-arrow"/></svg></span>';
       panel.appendChild(head);
       panel.appendChild(body);
-      var openAttr = panel.getAttribute('data-collapse-open');
-      var defaultOpen = mode === 'auto' ? openAttr !== '0' : openAttr === '1';
-      var open = Object.prototype.hasOwnProperty.call(st, key) ? !!st[key] : defaultOpen;
+      /* كل الأقسام تبدأ مقفولة عند فتح التطبيق — المستخدم هو اللي يفتح
+         اللي يحتاجه بالضغط على السهم أو «فتح الكل». الحالة المحفوظة
+         بتُستخدم لأزرار الفتح/القفل الجماعي جوه نفس الجلسة فقط. */
+      var open = false;
       panel.classList.toggle('is-open', open);
       head.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
@@ -4100,10 +4101,16 @@
       });
     }
 
-    /* فلتر نطاق التاريخ على آخر تحصيل للعميل */
+    /* فلتر نطاق التاريخ على آخر تحصيل للعميل — لو التاريخين اتكتبوا
+       معكوسين بنرتّبهم تلقائيًا عشان الفلتر يستجيب على طول. */
     var fromEl = $('#collectionFrom'), toEl = $('#collectionTo');
     var fromDate = fromEl ? String(fromEl.value || '') : '';
     var toDate = toEl ? String(toEl.value || '') : '';
+    if (fromDate && toDate && fromDate > toDate) {
+      var swapTmp = fromDate; fromDate = toDate; toDate = swapTmp;
+      if (fromEl) fromEl.value = fromDate;
+      if (toEl) toEl.value = toDate;
+    }
     if (fromDate || toDate) {
       list = list.filter(function (x) {
         var last = waLastPayment(x.c);
@@ -4135,31 +4142,69 @@
       var open = collectionOpen === entry.i;
       html += '<tr class="collection-row' + (open ? ' is-open' : '') + '" data-idx="' + entry.i + '">' +
         '<td>' + (n + 1) + '</td>' +
-        '<td class="col-name">' + esc(c.name || 'بدون اسم') + waBadgeHTML(waMap[entry.i]) + '</td>' +
+        '<td class="col-name">' + esc(c.name || 'بدون اسم') + '</td>' +
         '<td>' + esc(c.phone || '—') + '</td>' +
         '<td>' + esc(c.address || '—') + '</td>' +
         '<td class="amount' + (d.rest > 0 ? ' neg' : '') + '">' + money(d.rest) + '</td>' +
         '<td class="col-months">' + monthStripHTML(plan, entry.i) + '</td>' +
         '<td class="col-status">' + planPill(plan) + '</td>' +
+        '<td class="col-wa">' + waRowCellHTML(waMap[entry.i], entry.i) + '</td>' +
         '<td class="col-arrow"><span class="chev"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-arrow"></use></svg></span></td>' +
         '</tr>';
       if (open) {
-        html += '<tr class="collection-detail"><td colspan="8">' + collectionDetailHTML(c, entry.i) + '</td></tr>';
+        html += '<tr class="collection-detail"><td colspan="9">' + collectionDetailHTML(c, entry.i) + '</td></tr>';
       }
     });
 
     if (!list.length) {
-      html = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:26px">' +
-        (q ? 'لا توجد نتائج مطابقة' : 'لا يوجد عملاء بعد — أضف عميلاً أولاً') + '</td></tr>';
+      var dateFilterOn = !!(fromDate || toDate);
+      html = '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:26px">' +
+        (q ? 'لا توجد نتائج مطابقة للبحث'
+          : dateFilterOn ? 'مفيش عملاء آخر تحصيل لهم في الفترة دي — وسّع الفترة أو اضغط «مسح التاريخ»'
+            : 'لا يوجد عملاء بعد — أضف عميلاً أولاً') + '</td></tr>';
     }
 
     tbody.innerHTML = html;
 
     var countEl = $('#collectionCount');
-    if (countEl) countEl.textContent = list.length + ' عميل';
+    if (countEl) {
+      var rangeTxt = (fromDate || toDate)
+        ? ' · ' + (fromDate ? 'من ' + formatDate(fromDate) : 'من البداية') +
+          (toDate ? ' إلى ' + formatDate(toDate) : '')
+        : '';
+      countEl.textContent = list.length + ' عميل' + rangeTxt;
+    }
+
+    /* عدّاد زر «إرسال واتساب للجميع» في أعلى القائمة يتبع نفس الصفوف المعروضة */
+    var topSend = $('#waSendAllTop');
+    if (topSend) {
+      var pendingNow = 0;
+      list.forEach(function (x) {
+        var r = waMap[x.i];
+        if (r && !r.sent && r.phone) pendingNow++;
+      });
+      topSend.textContent = 'إرسال واتساب للجميع (' + pendingNow + ')';
+      topSend.disabled = pendingNow === 0;
+    }
 
     var openForm = $('#mainCollectForm');
     if (openForm) updateMainCalc(openForm);
+  }
+
+  /* زر واتساب في سطر العميل: حالة الرسالة + إرسال بضغطة واحدة
+     من غير ما يفتح تفاصيل العميل. */
+  function waRowCellHTML(r, idx) {
+    if (!r) return '<span class="cell-note">لا توجد رسالة</span>';
+    if (r.sent) {
+      return '<button type="button" class="btn btn--ghost btn--sm is-done" data-wa-send="' + idx + '"' +
+        ' disabled title="رسالة هذا التحصيل اتبعتت بالفعل — مش هتتكرر">تم الإرسال ✓</button>';
+    }
+    if (!r.phone) {
+      return '<button type="button" class="btn btn--ghost btn--sm" data-wa-send="' + idx + '"' +
+        ' disabled title="العميل بدون رقم هاتف — أضف رقمًا من ملفه">بدون رقم</button>';
+    }
+    return '<button type="button" class="btn btn--primary btn--sm" data-wa-send="' + idx + '"' +
+      ' title="فتح واتساب ورسالة التحصيل جاهزة">إرسال</button>';
   }
 
   /* شارة سريعة جوّه سطر العميل: اتبعت / جاهزة / مفيش رقم */
@@ -4259,8 +4304,8 @@
     }
     var row = e.target && e.target.closest ? e.target.closest('.collection-row') : null;
     if (!row) return;
-    /* ضغطة الشهر ليها سلوكها الخاص — ما تقفلش تفاصيل العميل */
-    if (e.target.closest('[data-month-pay]')) return;
+    /* ضغطة الشهر أو زر واتساب ليها سلوكها الخاص — ما تقفلش تفاصيل العميل */
+    if (e.target.closest('[data-month-pay], [data-wa-send]')) return;
     var idx = Number(row.getAttribute('data-idx'));
     collectionOpen = (collectionOpen === idx) ? null : idx;
     renderCollection(colFilter());
@@ -4387,14 +4432,18 @@
     renderCollection(colFilter());
   });
 
-  /* نطاق التاريخ: فلتر على تاريخ آخر تحصيل للعميل */
+  /* نطاق التاريخ: فلتر على تاريخ آخر تحصيل للعميل.
+     بنسمع input و change معًا لأن أندرويد بيبعت input أول ما يختار التاريخ
+     وسطح المكتب بيبعت change — وكده الفلتر يستجيب فورًا في الحالتين. */
+  function colDateChanged() {
+    collectionOpen = null;
+    renderCollection(colFilter());
+  }
   ['collectionFrom', 'collectionTo'].forEach(function (id) {
     var el = $('#' + id);
     if (!el) return;
-    el.addEventListener('change', function () {
-      collectionOpen = null;
-      renderCollection(colFilter());
-    });
+    el.addEventListener('change', colDateChanged);
+    el.addEventListener('input', colDateChanged);
   });
   var collectionClearDates = $('#collectionClearDates');
   if (collectionClearDates) collectionClearDates.addEventListener('click', function () {
@@ -4403,6 +4452,7 @@
     if (tl) tl.value = '';
     collectionOpen = null;
     renderCollection(colFilter());
+    toast('تم مسح فلتر التاريخ');
   });
 
   document.addEventListener('click', function (e) {

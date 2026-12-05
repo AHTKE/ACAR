@@ -193,6 +193,39 @@ const unlock = (t) => {
     return !!n && !n.hidden && n.textContent.indexOf('فبراير 2027') > -1;
   })(), df ? (df.querySelector('[data-pick-month-note]') || {}).textContent : '—');
 
+  console.log('\n[7] إرسال واتساب من سطر العميل في القائمة (من غير فتح العميل)');
+  const waCells = t.$$('#collectTbody tr.collection-row .col-wa');
+  ok('كل سطر في قائمة التحصيل فيه عمود واتساب', waCells.length === 2, waCells.length + ' / 2');
+  ok('العمود فيه زر لكل عميل', t.$$('#collectTbody tr.collection-row .col-wa [data-wa-send]').length === 2);
+  const readyBtn = t.$('#collectTbody tr.collection-row .col-wa [data-wa-send]:not([disabled])');
+  ok('زر «إرسال» متاح من غير ما تفتح العميل', !!readyBtn);
+  const detailBefore = !!t.$('#collectTbody .collection-detail');
+  if (readyBtn) t.click(readyBtn);
+  await t.wait(120);
+  ok('الإرسال من السطر بيسجّل «تم الإرسال ✓» في نفس السطر',
+    /تم الإرسال/.test(t.$('#collectTbody .col-wa') ? t.$('#collectTbody .col-wa').textContent : ''),
+    t.$('#collectTbody .col-wa') ? t.$('#collectTbody .col-wa').textContent.trim() : '—');
+  ok('الضغط على زر الإرسال ما فتحش/ما قفلش تفاصيل العميل',
+    !!t.$('#collectTbody .collection-detail') === detailBefore);
+
+  console.log('\n[8] فلتر التاريخ بيستجيب فورًا ويظبط الترتيب');
+  const fromEl = t.$('#collectionFrom'), toEl = t.$('#collectionTo');
+  fromEl.value = '2026-10-01';
+  toEl.value = '2026-01-01';
+  fromEl.dispatchEvent(new t.w.Event('input', { bubbles: true }));
+  await t.wait(90);
+  ok('التاريخين اترتبوا تلقائيًا (من الأقدم للأحدث)',
+    fromEl.value === '2026-01-01' && toEl.value === '2026-10-01', fromEl.value + ' / ' + toEl.value);
+  ok('الفلتر طبّق على القائمة فورًا (عميل واحد آخر تحصيله داخل يناير–أكتوبر 2026)',
+    t.$$('#collectTbody tr.collection-row').length === 1,
+    String(t.$$('#collectTbody tr.collection-row').length));
+  ok('عدّاد العميلين بيوضح الفترة المختارة', /عميل/.test(t.$('#collectionCount').textContent) &&
+    /01\/2026/.test(t.$('#collectionCount').textContent), t.$('#collectionCount').textContent);
+  t.click(t.$('#collectionClearDates'));
+  await t.wait(90);
+  ok('مسح التاريخ بيرجّع كل العملاء', t.$$('#collectTbody tr.collection-row').length === 2,
+    String(t.$$('#collectTbody tr.collection-row').length));
+
   ok('لا أخطاء في نهاية الاختبار', t.errs.length === 0, t.errs.join(' | '));
 
   console.log('\n==================================================');

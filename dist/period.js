@@ -163,6 +163,8 @@
   function barHTML(t, st, res) {
     return '' +
       '<div class="period-bar" data-period="' + t.id + '">' +
+        '<div class="period-bar__head"><b>تقرير الفترة والتصدير</b>' +
+          '<small>تاريخ مستقل عن فلتر قائمة العملاء — بيحسب تحصيلات/حركات الفترة ويصدّرها Excel أو PDF.</small></div>' +
         '<div class="period-bar__row">' +
           '<label class="field"><span>من تاريخ</span><input type="date" data-p-from="' + t.id + '" value="' + (st.from || '') + '" /></label>' +
           '<label class="field"><span>إلى تاريخ</span><input type="date" data-p-to="' + t.id + '" value="' + (st.to || '') + '" /></label>' +

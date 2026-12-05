@@ -76,7 +76,7 @@ const unlock = (t) => {
   ok('لوحة البحث والتصفية بقت قسم بسهم', !!filterPanel && !!filterPanel.querySelector('.acc__head'));
   ok('حقل «من تاريخ» موجود', !!t.$('#collectionFrom'));
   ok('حقل «إلى تاريخ» موجود', !!t.$('#collectionTo'));
-  ok('القسم مفتوح افتراضياً (البحث متاح فوراً)', !!filterPanel && filterPanel.classList.contains('is-open'));
+  ok('القسم مقفول افتراضياً (يتفتح بالضغط على السهم)', !!filterPanel && !filterPanel.classList.contains('is-open'));
 
   const waPanel = t.$('[data-collapse-key="collection-wa"]');
   ok('لوحة رسائل الواتساب بقت قسم بسهم', !!waPanel && !!waPanel.querySelector('.acc__head'));
@@ -85,9 +85,9 @@ const unlock = (t) => {
 
   t.click(filterPanel.querySelector('.acc__head'));
   await t.wait(60);
-  ok('الضغط على السهم يقفل القسم', !filterPanel.classList.contains('is-open'));
+  ok('الضغط على السهم يفتح القسم', filterPanel.classList.contains('is-open'));
   ok('الحالة اتحفظت على الجهاز',
-    JSON.parse(t.w.localStorage.getItem('app_accordion_state') || '{}')['collection-filters'] === false);
+    JSON.parse(t.w.localStorage.getItem('app_accordion_state') || '{}')['collection-filters'] === true);
 
   console.log('\n[2] ملف العميل — كل خاصية بسهمها');
   unlock(t);
@@ -112,7 +112,7 @@ const unlock = (t) => {
   ok('البيانات موجودة جوّه القسم', (t.$('#profileInfo').textContent || '').indexOf('عميل أول') > -1);
 
   const collect = t.$('[data-collapse-key="profile-collect"]');
-  ok('قسم التحصيل مفتوح افتراضياً (الإجراء الأساسي)', !!collect && collect.classList.contains('is-open'));
+  ok('قسم التحصيل مقفول افتراضياً زي باقي الأقسام', !!collect && !collect.classList.contains('is-open'));
 
   console.log('\n[3] نطاق التاريخ بيفلتر العملاء');
   t.click(t.$('[data-go="collection"]'));
@@ -135,7 +135,7 @@ const unlock = (t) => {
   });
   await t2.wait(80);
   const p2 = t2.$('[data-collapse-key="collection-filters"]');
-  ok('قسم البحث فضل مقفول زي ما المستخدم سيبه', !!p2 && !p2.classList.contains('is-open'));
+  ok('بعد إعادة التشغيل كل الأقسام بترجع مقفولة', !!p2 && !p2.classList.contains('is-open'));
 
   console.log('\n[5] كل الأقسام في كل الصفحات ليها سهم طي (مش بعضها بس)');
   const staticDoc = new JSDOM(htmlSrc).window.document;
@@ -166,13 +166,13 @@ const unlock = (t) => {
   const ledgerHead = t.$$('#view-ledger .acc__head').find((h) => (h.textContent || '').indexOf('حركة مالية') > -1);
   const ledgerPanel = ledgerHead ? ledgerHead.parentNode : null;
   ok('قسم «تسجيل حركة مالية» بقى بسهم', !!ledgerPanel, ledgerHead ? ledgerHead.textContent.trim() : '—');
-  ok('الأقسام الجديدة مفتوحة افتراضياً (مافيش حاجة مستخبية فجأة)', !!ledgerPanel && ledgerPanel.classList.contains('is-open'));
+  ok('الأقسام الجديدة مقفولة افتراضياً (مفيش حاجة مستخبية إلا لما تفتحها)', !!ledgerPanel && !ledgerPanel.classList.contains('is-open'));
   if (ledgerHead) {
     t.click(ledgerHead);
     await t.wait(60);
-    ok('الضغط على سهم القسم بيقفله', !ledgerPanel.classList.contains('is-open'));
+    ok('الضغط على سهم القسم بيفتحه', ledgerPanel.classList.contains('is-open'));
     const savedState = JSON.parse(t.w.localStorage.getItem('app_accordion_state') || '{}');
-    ok('حالة القسم الجديد اتحفظت', Object.keys(savedState).some((k) => savedState[k] === false && k.indexOf('ledger') > -1),
+    ok('حالة القسم الجديد اتحفظت', Object.keys(savedState).some((k) => savedState[k] === true && k.indexOf('ledger') > -1),
       JSON.stringify(savedState));
   }
   ok('شرائط الملخص (ملخص العميل) ما اتغيرتش لسهم', !t.$('#profileSummary .acc__head'));
@@ -187,7 +187,7 @@ const unlock = (t) => {
   const dynPanels = t.$$('#detailsBody .panel');
   ok('صفحة التفاصيل اتفتحت وفيها أقسام', dynPanels.length >= 3, dynPanels.length + ' قسم');
   ok('الأقسام المولّدة بالكود كلها بسهم', dynPanels.length > 0 && dynPanels.every((p) => !!p.querySelector('.acc__head')));
-  ok('الأقسام المولّدة مفتوحة افتراضياً', dynPanels.length > 0 && dynPanels.every((p) => p.classList.contains('is-open')));
+  ok('الأقسام المولّدة مقفولة افتراضياً', dynPanels.length > 0 && dynPanels.every((p) => !p.classList.contains('is-open')));
 
   console.log('\n[6] زر «فتح الكل / قفل الكل» في أعلى كل صفحة');
   ok('فيه شريط فتح/قفل في الصفحات اللي فيها أقسام', t.$$('.view .acc-bulk').length >= 5,
