@@ -33,6 +33,8 @@
   var CONTACT_TEXT = '01013318895';
   var CONTACT_URL = 'https://wa.me/201013318895';
 
+  var warnedNoSecret = false;
+
   var state = {
     checked: false,     /* عرفنا حالة الخادم */
     available: false,   /* الخدمة متاحة (السر مضبوط على الخادم) */
@@ -43,6 +45,7 @@
     err: '',
     deviceCode: '',
     secondsLeft: 0,
+    reason: '',         /* سبب آخر نتيجة (NO_SECRET / OFFLINE) */
     clockOffset: 0,     /* فرق ساعة الجهاز عن الخادم */
     passWin: 0,
     codeWin: 0
@@ -474,14 +477,49 @@
   }
 
   /* ---------- التحقق من الحالة ---------- */
+
+  /* مفيش رد واضح من الخدمة (شبكة واقعة، أو وسيط رجّع خطأ). القاعدة:
+     جهاز مفعّل قبل كده ما يتقفلش، وجهاز كان مطلوب منه تفعيل يفضل مقفول،
+     وجهاز جديد تمامًا ما يتقفلش غصب عنه. */
+  function offline(showErrors, cached, message) {
+    state.checked = false;
+    state.reason = 'OFFLINE';
+    if (token()) {          /* مفعّل قبل كده → ما نقفلوش */
+      state.activated = true;
+      closeOverlay();
+      activationSettled();
+      return state;
+    }
+    if (cached.enforced === true) {
+      state.enforced = true;
+      state.activated = false;
+      if (showErrors) state.err = message || 'تعذّر الاتصال بالخادم — تأكد من الإنترنت وحاول تاني';
+      render();
+    } else {
+      closeOverlay();       /* جهاز جديد ومفيش اتصال → ما نقفلش التطبيق */
+      activationSettled();
+    }
+    return state;
+  }
+
   function refresh(showErrors) {
     var cached = readCache() || {};
     return callApi('status', null, 'GET').then(function (d) {
+      /* رد مش رد الحالة (مثلاً وسيط رجّع 502 بصيغة خطأ): نعامله زي انقطاع
+         الخدمة بدل ما نعتبره «القفل متوقف» ونفتح التطبيق بالغلط. */
+      if (!d || (d.ok === false && typeof d.available === 'undefined')) {
+        return offline(showErrors, cached, (d && d.error) || 'تعذّر التحقق من خدمة التفعيل');
+      }
       state.checked = true;
+      state.reason = d.reason || '';
       if (d.available === false) {
         state.available = false;
         state.enforced = false;
         state.activated = false;
+        if (!warnedNoSecret) {
+          warnedNoSecret = true;
+          try { console.warn('[activation] خدمة التفعيل غير مفعّلة على الخادم: ' + (d.message || d.reason || '')); } catch (e) {}
+        }
         writeCache({ available: false, enforced: false });
         closeOverlay();
         activationSettled();
@@ -503,24 +541,7 @@
       }
       return state;
     }, function () {
-      /* الشبكة واقعة: مفيش بيانات من الخادم */
-      state.checked = false;
-      if (token()) {          /* مفعّل قبل كده → ما نقفلوش */
-        state.activated = true;
-        closeOverlay();
-        activationSettled();
-        return state;
-      }
-      if (cached.enforced === true) {
-        state.enforced = true;
-        state.activated = false;
-        if (showErrors) state.err = 'تعذّر الاتصال بالخادم — تأكد من الإنترنت وحاول تاني';
-        render();
-      } else {
-        closeOverlay();       /* جهاز جديد ومفيش اتصال → ما نقفلش التطبيق */
-        activationSettled();
-      }
-      return state;
+      return offline(showErrors, cached);
     });
   }
 

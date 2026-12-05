@@ -1675,6 +1675,17 @@
           <div id="importDataPreview"></div>
         </div>
 
+        <div class="panel" style="grid-column:1/-1" data-collapse data-collapse-key="settings-activation" data-collapse-title="حماية التفعيل والجهاز" data-collapse-icon="ic-lock">
+          <h3 class="panel__title"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-lock"/></svg> حماية التفعيل والجهاز</h3>
+          <p class="panel__hint">أول مرة التطبيق يفتح على أي جهاز بيطلب <b>كلمة مرور تشغيلية</b> ثم <b>كود تفعيل مخصص لكود الجهاز</b>، وبعد التفعيل مرة واحدة بيفتح عادي على طول. الحالة هنا بتوضح هل الحماية شغالة فعلًا على الخادم ولا محتاجة ضبط.</p>
+          <div id="activationStatusBox" class="activation-status"></div>
+          <div class="form__actions" style="margin-top:12px">
+            <button type="button" class="btn btn--ghost" data-act-refresh="1">تحديث حالة الحماية</button>
+            <button type="button" class="btn btn--ghost" data-act-copy="1">نسخ كود الجهاز</button>
+            <button type="button" class="btn btn--primary" data-act-start="1" hidden>فتح شاشة التفعيل</button>
+          </div>
+        </div>
+
         <div class="panel" style="grid-column:1/-1">
           <h3 class="panel__title"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-shield"/></svg> سلامة البيانات والتخزين</h3>
           <p class="panel__hint">فحص لكل أقسام التخزين: هل القيم سليمة ولا تالفة؟ وكم عملية مسجّلة في سجل العمليات؟ <b>الحماية المفعّلة:</b> أي محاولة استبدال قسم فيه بيانات بقسم فارغ من المزامنة بتتجاهل تلقائياً عشان البيانات ما تتمسحش من تلقاء نفسها.</p>
