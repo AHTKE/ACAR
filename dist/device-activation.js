@@ -1,30 +1,41 @@
 /* ============================================================
-   device-activation.js — شاشة قفل/تفعيل الجهاز
+   device-activation.js — شاشة تفعيل الجهاز (محلية بالكامل)
    ------------------------------------------------------------
-   • بتظهر أول ما التطبيق يفتح — قبل ربط Google وقبل أي حاجة.
-   • خطوتين بس:
-       1) كلمة مرور تشغيلية (6 أرقام، بتتغيّر كل 5 دقائق).
-       2) كود الجهاز (6 أرقام) + كود التفعيل المخصّص له (6 أرقام،
-          صالح 3 دقائق) اللي المسؤول بيطلّعه من أداة التوليد.
-   • بعد التفعيل مرة واحدة التطبيق بيفتح عادي وكل حاجة شغالة.
-   • مفيش أي سر هنا: كل التحقق على الخادم /api/activation/*.
-   • قاعدة الأمان: مفيش قفل لو الخدمة مش متاحة أو الشبكة واقعة
-     وجهاز مش معروف — عشان ما نقفلش ناس على الفاضي.
+   الفكرة الهندسية (كلها جوه التطبيق — بدون أي سيرفر):
+     • نفس الكود اللي بيتنفّذ هنا هو اللي في أداة المطوّر
+       (activation-generator.html): نفس السر المدمج، ونفس الخوارزمية،
+       فبيدي نفس النتيجة بالظبط.
+     • 1) كلمة المرور التشغيلية: 6 أرقام = HMAC-SHA256(السر، 'pass:W')
+          حيث W = رقم نافذة الـ5 دقائق الحالية. يعني بتتغيّر كل 5 دقائق
+          وبتتطابق مع اللي بيطلّعه المطوّر في نفس اللحظة.
+     • 2) كود التفعيل: 6 أرقام = HMAC(السر، 'act:كود-الجهاز:W3) بنافذة
+          الـ3 دقائق — مربوط بكود الجهاز ده بس.
+     • 3) بعد التفعيل بنحفظ «إثبات» = HMAC(السر، 'token:كود-الجهاز')
+          وبنعيد التحقق منه محليًا في كل تشغيل — يعني التطبيق بيفتح
+          عادي بدون نت وبدون أي طلب.
+   ------------------------------------------------------------
+   • الشاشة دي بتشتغل في نسخة الديسكتوب فقط. التيليفون والويب
+     مالهمش أي علاقة بها (الخادم المكتبي هو اللي بيحقن العلامة
+     window.__NIZAM_DESKTOP__، والموقع ما بيحقنهاش).
+   • كل حاجة أوفلاين: مفيش fetch، مفيش API، مفيش تخزين على سيرفر.
    ============================================================ */
 (function () {
   'use strict';
 
-  /* علامة إن الموديول ده اتنفّذ — بيستخدمها ترحيب البداية عشان تستنى نتيجة
-     فحص التفعيل قبل ما تقرر تعرض الترحيب ولا تسيبه شاشة التفعيل. */
   window.__deviceActivationLoaded = true;
 
   var CODE_KEY = 'device_activation_code';    /* كود الجهاز (6 أرقام) */
-  var TOKEN_KEY = 'device_activation_token';  /* إثبات التفعيل من الخادم */
-  var CACHE_KEY = 'device_activation_cache';
-  var API = '/api/activation/';
-  var TIMEOUT_MS = 12000;
-  var PASS_WINDOW_MS = 5 * 60 * 1000;   /* نفس نافذة كلمة المرور على الخادم */
-  var CODE_WINDOW_MS = 3 * 60 * 1000;   /* نفس نافذة كود التفعيل على الخادم */
+  var PROOF_KEY = 'device_activation_proof';  /* إثبات التفعيل المحلي */
+  var PASS_WINDOW_MS = 5 * 60 * 1000;
+  var CODE_WINDOW_MS = 3 * 60 * 1000;
+
+  /* السر المشترك مدمج بشكل غير مقروء (XOR) — نفس القيمة حرفيًا في أداة
+     المطوّر. تغيير القيمة دي معناه إن كل النسخ والأداة لازم تتغيّر مع بعض. */
+  var _K = [21, 18, 1, 22, 118, 23, 20, 24, 26, 23, 118, 26, 24, 15, 118,
+    105, 107, 105, 109, 118, 108, 61, 104, 56, 98, 57, 106, 62, 110, 63,
+    99, 58, 111, 56, 109, 107];
+  var SECRET = '';
+  for (var _i = 0; _i < _K.length; _i++) SECRET += String.fromCharCode(_K[_i] ^ 0x5B);
 
   var BRAND = 'WorkFlow';
   var COMPANY = 'AMW Code';
@@ -33,20 +44,13 @@
   var CONTACT_TEXT = '01013318895';
   var CONTACT_URL = 'https://wa.me/201013318895';
 
-  var warnedNoSecret = false;
-
   var state = {
-    checked: false,     /* عرفنا حالة الخادم */
-    available: false,   /* الخدمة متاحة (السر مضبوط على الخادم) */
-    enforced: false,
+    desktop: false,
     activated: false,
     step: 'passcode',
     busy: false,
     err: '',
     deviceCode: '',
-    secondsLeft: 0,
-    reason: '',         /* سبب آخر نتيجة (NO_SECRET / OFFLINE) */
-    clockOffset: 0,     /* فرق ساعة الجهاز عن الخادم */
     passWin: 0,
     codeWin: 0
   };
@@ -83,7 +87,6 @@
     return out.slice(0, n);
   }
 
-  /* كود الجهاز: 6 أرقام عشوائية بيتحفظوا على الجهاز ده بس */
   function deviceCode() {
     var c = lsGet(CODE_KEY);
     if (c && /^\d{6}$/.test(c)) return c;
@@ -92,30 +95,57 @@
     return c;
   }
 
-  function token() {
-    var t = lsGet(TOKEN_KEY);
-    return (t && t.length >= 16) ? t : '';
+  /* ---------- الخوارزمية (مطابقة لأداة المطوّر حرفيًا) ---------- */
+  function enc(s) { return new TextEncoder().encode(String(s)); }
+  function hexOf(bytes) {
+    var out = '';
+    for (var i = 0; i < bytes.length; i++) out += ('0' + bytes[i].toString(16)).slice(-2);
+    return out;
   }
 
-  function readCache() {
-    try {
-      var c = JSON.parse(lsGet(CACHE_KEY) || 'null');
-      if (c && typeof c === 'object') return c;
-    } catch (e) {}
-    return null;
-  }
-  function writeCache(patch) {
-    var c = readCache() || {};
-    Object.keys(patch || {}).forEach(function (k) { c[k] = patch[k]; });
-    c.at = Date.now();
-    lsSet(CACHE_KEY, JSON.stringify(c));
-  }
-
-  /* ---------- عداد الوقت ---------- */
-  function serverNowMs() {
-    return Date.now() + (Number(state.clockOffset) || 0);
+  function hmacHex(msg) {
+    if (!(window.crypto && window.crypto.subtle)) {
+      return Promise.reject(new Error('NO_CRYPTO'));
+    }
+    return window.crypto.subtle.importKey('raw', enc(SECRET),
+      { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+    ).then(function (key) {
+      return window.crypto.subtle.sign('HMAC', key, enc(msg));
+    }).then(function (sig) {
+      return hexOf(new Uint8Array(sig));
+    });
   }
 
+  function sixDigits(msg) {
+    return hmacHex(msg).then(function (h) {
+      return String(parseInt(h.slice(0, 8), 16) % 1000000).padStart(6, '0');
+    });
+  }
+
+  function passcodeAt(ts) {
+    return sixDigits('pass:' + Math.floor(ts / PASS_WINDOW_MS));
+  }
+
+  function activationAt(device, ts) {
+    return sixDigits('act:' + device + ':' + Math.floor(ts / CODE_WINDOW_MS));
+  }
+
+  function proofOf(device) {
+    return hmacHex('token:' + device);
+  }
+
+  function nowMs() { return Date.now(); }
+
+  /* مقارنة ثابتة الزمن (الحروف متساوية الطول) */
+  function same(a, b) {
+    var x = String(a || ''), y = String(b || '');
+    if (x.length !== y.length || !x.length) return false;
+    var d = 0;
+    for (var i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
+    return d === 0;
+  }
+
+  /* ---------- الوقت ---------- */
   function fmtClock(msLeft) {
     var s = Math.max(0, Math.ceil(msLeft / 1000));
     var m = Math.floor(s / 60);
@@ -134,37 +164,28 @@
       '</div>';
   }
 
-  function paintTimer(id, winMs, winStateKey, expiredText) {
+  function paintTimer(id, winMs, winStateKey) {
     var val = document.getElementById(id + 'Val');
-    var bar = document.getElementById(id + 'Bar');
     if (!val) return;
-    var t = serverNowMs();
+    var t = nowMs();
     var left = winMs - (t % winMs);
-    var win = Math.floor(t / winMs);
     val.textContent = fmtClock(left);
     val.className = left < 45000 ? 'warn' : '';
+    var bar = document.getElementById(id + 'Bar');
     if (bar) bar.style.width = Math.max(0, Math.min(100, (left / winMs) * 100)) + '%';
-    if (state[winStateKey] && state[winStateKey] !== win) {
-      var note = document.getElementById(id + 'Note');
-      if (note) { note.textContent = expiredText; note.className = 'dev-act__note dev-act__note--warn'; }
-    }
-    state[winStateKey] = win;
+    state[winStateKey] = Math.floor(t / winMs);
   }
 
   function paintTimers() {
-    paintTimer('daPassTimer', PASS_WINDOW_MS, 'passWin',
-      'انتهت مدة هذا الباسورد — اطلب باسورد جديد من المسؤول.');
-    paintTimer('daCodeTimer', CODE_WINDOW_MS, 'codeWin',
-      'انتهت صلاحية كود التفعيل السابق — اطلب كودًا جديدًا من المسؤول.');
+    paintTimer('daPassTimer', PASS_WINDOW_MS, 'passWin');
+    paintTimer('daCodeTimer', CODE_WINDOW_MS, 'codeWin');
   }
 
-  /* أول شاشة جاهزة (تفعيل/ترحيب/كلمة مرور) بتشيل غطاء الإقلاع */
+  /* ---------- غطاء الإقلاع ---------- */
   function bootCoverDone() {
     try { if (typeof window.__bootCoverDone === 'function') window.__bootCoverDone(); } catch (e) {}
   }
 
-  /* التفعيل اتحسم (شاشة ظاهرة أو الجهاز مفعّل) — الغطاء يستنى باقي مراحل
-     الإقلاع (الترحيب + كلمة المرور) عشان ما تظهرش القايمة الرئيسية قبلهم. */
   function activationSettled() {
     try {
       if (typeof window.__bootReady === 'function') window.__bootReady('activation');
@@ -174,12 +195,11 @@
 
   function platformName() {
     var ua = String((navigator && navigator.userAgent) || '');
-    if (/Android/i.test(ua)) return 'أندرويد';
-    if (/iPhone|iPad|iPod/i.test(ua)) return 'آيفون / آيباد';
     if (/Windows/i.test(ua)) return 'ويندوز';
     if (/Mac OS X/i.test(ua)) return 'ماك';
     if (/Linux/i.test(ua)) return 'لينكس';
-    return 'متصفح';
+    if (/Android/i.test(ua)) return 'أندرويد';
+    return 'كمبيوتر';
   }
 
   function brandName() {
@@ -194,7 +214,6 @@
   function toastSafe(msg) {
     try {
       if (typeof window.toast === 'function') { window.toast(msg); return; }
-      if (typeof toast === 'function') { toast(msg); return; }
     } catch (e) {}
   }
 
@@ -224,43 +243,6 @@
     fallback();
   }
 
-  /* ---------- نداء الخادم ---------- */
-  function callApi(action, body, method) {
-    var url = API + action;
-    if (method === 'GET') {
-      /* التوكن في هيدر مش في الـURL: ما يتسجلش في اللوجات ولا الـReferer */
-      url += '?device=' + encodeURIComponent(deviceCode());
-    }
-    var ctrl = null, timer = null;
-    try { ctrl = new AbortController(); timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, TIMEOUT_MS); } catch (e) {}
-    var init = { method: method || 'POST', credentials: 'same-origin', cache: 'no-store' };
-    if (ctrl) init.signal = ctrl.signal;
-    if (init.method !== 'GET') {
-      init.headers = { 'Content-Type': 'application/json' };
-      init.body = JSON.stringify(body || {});
-    } else {
-      var tk = token();
-      init.headers = tk ? { 'x-activation-token': tk } : {};
-    }
-    return fetch(url, init).then(function (res) {
-      return res.text().then(function (txt) {
-        var data = null;
-        try { data = JSON.parse(txt); } catch (e) { data = null; }
-        if (!data) data = { ok: false, error: 'رد غير مفهوم من الخادم' };
-        data.__status = res.status;
-        return data;
-      });
-    }).then(function (d) {
-      if (timer) clearTimeout(timer);
-      return d;
-    }, function () {
-      if (timer) clearTimeout(timer);
-      var e = new Error('تعذّر الاتصال بالخادم — تأكد من الإنترنت وحاول تاني');
-      e.network = true;
-      throw e;
-    });
-  }
-
   /* ---------- الشاشة ---------- */
   function overlayEl() {
     var o = document.getElementById('deviceActivation');
@@ -269,6 +251,8 @@
     o.id = 'deviceActivation';
     o.className = 'dev-act';
     o.setAttribute('dir', 'rtl');
+    o.setAttribute('role', 'dialog');
+    o.setAttribute('aria-modal', 'true');
     document.body.appendChild(o);
     return o;
   }
@@ -283,7 +267,7 @@
       '<div class="dev-act__brand">' +
         '<img class="dev-act__logo" src="' + LOGO_SRC + '" alt="' + esc(COMPANY) + '" width="52" height="52" />' +
         '<div><b class="dev-act__name">' + esc(COMPANY) + '</b>' +
-        '<small class="dev-act__tag">' + esc(brandName()) + ' · تفعيل الجهاز</small></div>' +
+        '<small class="dev-act__tag">' + esc(brandName()) + ' · تفعيل النسخة المكتبية</small></div>' +
       '</div>' +
       '<h1 class="dev-act__title">' + esc(title) + '</h1>' +
       '<p class="dev-act__sub">' + sub + '</p>';
@@ -311,7 +295,7 @@
         '<button type="button" class="dev-act__copy" id="daCopyId">نسخ</button>' +
       '</div>' +
       '<p class="dev-act__note"><b>أعطي الكود ده للمطوّر</b> عشان يطلّع لك كود التفعيل المخصّص للجهاز ده. ' +
-      'حذف بيانات المتصفح أو إعادة التثبيت ممكن يغيّر الكود ويحتاج تفعيلاً جديداً.</p>' +
+      'التفعيل بيحصل مرة واحدة بس، وبعدها التطبيق بيفتح عادي بدون إنترنت.</p>' +
       '</div>';
   }
 
@@ -319,11 +303,11 @@
     var o = overlayEl();
     var body = '';
     if (state.step === 'passcode') {
-      body = headHTML('تفعيل الجهاز',
-          'الجهاز ده محتاج تفعيل قبل الاستخدام. اكتب كلمة المرور التشغيلية ' +
-          '(6 أرقام، بتتغيّر كل 5 دقائق) واطلبها من المسؤول.') +
+      body = headHTML('تفعيل النسخة المكتبية',
+          'النسخة دي محتاجة تفعيل مرة واحدة على الجهاز ده. اكتب كلمة المرور التشغيلية ' +
+          '(6 أرقام) اللي بيطلّعها المطوّر — بتتغيّر كل 5 دقائق.') +
         timerBoxHTML('daPassTimer', 'صلاحية كلمة المرور',
-          'كلمة المرور بتتغيّر تلقائيًا كل 5 دقائق — العداد بيوضّح الباقي منها.') +
+          'كلمة المرور مرتبطة بالوقت — العداد بيوضّح الباقي من النافذة الحالية.') +
         '<label class="dev-act__field"><span>كلمة المرور التشغيلية</span>' +
           '<div class="dev-act__pw">' +
             '<input type="password" id="daPass" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" dir="ltr" />' +
@@ -332,11 +316,10 @@
         '</label>' +
         '<p class="dev-act__err" id="daErr" ' + (state.err ? '' : 'hidden') + '>' + esc(state.err) + '</p>' +
         '<button type="button" class="btn btn--primary dev-act__btn" id="daNext">' + (state.busy ? 'جارٍ التحقق…' : 'متابعة') + '</button>' +
-        '<button type="button" class="dev-act__link" id="daRetry">إعادة المحاولة</button>' +
-        contactHTML('عايز باسورد تفعيل جديد لتطبيق نظام الإدارة — كود جهازي: ' + deviceCode());
+        contactHTML('عايز كلمة مرور تفعيل لتطبيق نظام الإدارة — كود جهازي: ' + deviceCode());
     } else {
       body = headHTML('كود التفعيل',
-          'تمام — كلمة المرور مقبولة. ابعت «كود الجهاز» ده للمسؤول، ' +
+          'تمام — كلمة المرور صحيحة. ابعت «كود الجهاز» ده للمطوّر، ' +
           'وهو هيطلّع لك كود تفعيل من 6 أرقام صالح 3 دقائق للجهاز ده بس.') +
         deviceBoxHTML() +
         timerBoxHTML('daCodeTimer', 'صلاحية كود التفعيل',
@@ -350,7 +333,8 @@
         contactHTML('كود جهازي: ' + deviceCode() + ' — عايز كود تفعيل لتطبيق نظام الإدارة');
     }
     o.innerHTML = body + '</div>';
-    paintTimers();
+    if (state.step === 'passcode') paintTimers();
+    else paintTimer('daCodeTimer', CODE_WINDOW_MS, 'codeWin');
     wire();
     activationSettled();
   }
@@ -378,6 +362,9 @@
 
     var pass = document.getElementById('daPass');
     if (pass) {
+      pass.addEventListener('input', function () {
+        pass.value = String(pass.value || '').replace(/\D/g, '').slice(0, 6);
+      });
       pass.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); submitPasscode(); }
       });
@@ -402,45 +389,33 @@
       state.err = '';
       render();
     });
-    var retry = document.getElementById('daRetry');
-    if (retry) retry.addEventListener('click', function () { refresh(true); });
   }
 
+  /* ---------- التحقق (محلي بالكامل) ---------- */
   function submitPasscode() {
     if (state.busy) return;
     var inp = document.getElementById('daPass');
     var pass = String((inp && inp.value) || '').replace(/\D/g, '');
     if (pass.length !== 6) return setErr('كلمة المرور التشغيلية 6 أرقام');
     state.busy = true;
-    setErr('');
+    state.err = '';
     render();
-    callApi('passcode', {
-      device: deviceCode(),
-      name: platformName(),
-      passcode: pass
-    }, 'POST').then(function (d) {
+
+    var t = nowMs();
+    Promise.all([passcodeAt(t), passcodeAt(t - PASS_WINDOW_MS)]).then(function (codes) {
       state.busy = false;
-      if (!d.ok) {
-        state.step = 'passcode';
+      if (same(pass, codes[0]) || same(pass, codes[1])) {
+        state.step = 'code';
+        state.err = '';
         render();
-        /* الباسورد القديم (انتهت مدته) له رسالة واضحة ومختلفة عن الخطأ العادي */
-        if (d.expired || d.code === 'EXPIRED_PASSCODE') {
-          return setErr('انتهت مدة هذا الباسورد — اطلب باسورد جديد من المسؤول وأعد المحاولة.');
-        }
-        if (d.code === 'BAD_PASSCODE') {
-          return setErr('كلمة المرور غير صحيحة — راجع الأرقام أو اطلب باسوردًا جديدًا من المسؤول.');
-        }
-        return setErr(d.error || 'تعذّر التحقق');
+        return;
       }
-      state.step = 'code';
-      state.secondsLeft = Number(d.secondsLeft || 0);
-      writeCache({ available: true, enforced: true });
       render();
-    }, function (e) {
+      setErr('كلمة المرور غير صحيحة — أو انتهت مدتها (بتتغيّر كل 5 دقائق). اطلب واحدة جديدة من المطوّر.');
+    }, function () {
       state.busy = false;
-      state.step = 'passcode';
       render();
-      setErr(e.message || 'تعذّر الاتصال بالخادم');
+      setErr('تعذّر التحقق محليًا على الجهاز ده — تأكد إن ساعة الجهاز مضبوطة وحاول تاني.');
     });
   }
 
@@ -449,117 +424,83 @@
     var inp = document.getElementById('daCode');
     var code = String((inp && inp.value) || '').replace(/\D/g, '');
     if (code.length !== 6) return setErr('كود التفعيل 6 أرقام');
+    var dev = deviceCode();
     state.busy = true;
-    setErr('');
+    state.err = '';
     render();
-    callApi('verify', { device: deviceCode(), code: code }, 'POST').then(function (d) {
-      state.busy = false;
-      if (!d.ok) {
+
+    var t = nowMs();
+    Promise.all([activationAt(dev, t), activationAt(dev, t - CODE_WINDOW_MS)]).then(function (codes) {
+      if (!(same(code, codes[0]) || same(code, codes[1]))) {
+        state.busy = false;
         render();
-        if (d.expired) {
-          return setErr('انتهت صلاحية كود التفعيل (3 دقائق) — اطلب كودًا جديدًا من المسؤول وأعد المحاولة.');
-        }
-        return setErr(d.error || 'تعذّر التفعيل');
+        return setErr('كود التفعيل غلط أو انتهت مدته (3 دقائق) — اطلب كودًا جديدًا للمطوّر لنفس كود الجهاز.');
       }
-      state.activated = true;
-      state.available = true;
-      state.checked = true;
-      if (d.token) lsSet(TOKEN_KEY, d.token);
-      writeCache({ activated: true, available: true, enforced: true });
-      closeOverlay();
-      activationSettled();
-      toastSafe('تم تفعيل الجهاز ✓');
-    }, function (e) {
+      return proofOf(dev).then(function (proof) {
+        state.busy = false;
+        state.activated = true;
+        lsSet(PROOF_KEY, 'v1:' + dev + ':' + proof);
+        closeOverlay();
+        activationSettled();
+        toastSafe('تم تفعيل النسخة ✓ — مش هيتطلب منك كود تاني');
+      });
+    }).catch(function () {
       state.busy = false;
       render();
-      setErr(e.message || 'تعذّر الاتصال بالخادم');
+      setErr('تعذّر التحقق محليًا — تأكد إن ساعة الجهاز مضبوطة وحاول تاني.');
     });
   }
 
-  /* ---------- التحقق من الحالة ---------- */
+  /* ---------- فحص التشغيل ---------- */
+  function storedProof() {
+    var raw = String(lsGet(PROOF_KEY) || '');
+    var m = /^v1:(\d{6}):([0-9a-f]{64})$/.exec(raw);
+    return m ? { device: m[1], proof: m[2] } : null;
+  }
 
-  /* مفيش رد واضح من الخدمة (شبكة واقعة، أو وسيط رجّع خطأ). القاعدة:
-     جهاز مفعّل قبل كده ما يتقفلش، وجهاز كان مطلوب منه تفعيل يفضل مقفول،
-     وجهاز جديد تمامًا ما يتقفلش غصب عنه. */
-  function offline(showErrors, cached, message) {
-    state.checked = false;
-    state.reason = 'OFFLINE';
-    if (token()) {          /* مفعّل قبل كده → ما نقفلوش */
+  function isActivated() {
+    var s = storedProof();
+    if (!s || s.device !== deviceCode()) return Promise.resolve(false);
+    return proofOf(s.device).then(function (proof) {
+      return same(proof, s.proof);
+    }, function () { return false; });
+  }
+
+  function refresh() {
+    state.deviceCode = deviceCode();
+    if (!state.desktop) {
+      /* الويب والتيليفون: مفيش شاشة تفعيل خالص. */
       state.activated = true;
       closeOverlay();
       activationSettled();
-      return state;
+      return Promise.resolve(state);
     }
-    if (cached.enforced === true) {
-      state.enforced = true;
-      state.activated = false;
-      if (showErrors) state.err = message || 'تعذّر الاتصال بالخادم — تأكد من الإنترنت وحاول تاني';
-      render();
-    } else {
-      closeOverlay();       /* جهاز جديد ومفيش اتصال → ما نقفلش التطبيق */
-      activationSettled();
-    }
-    return state;
-  }
-
-  function refresh(showErrors) {
-    var cached = readCache() || {};
-    return callApi('status', null, 'GET').then(function (d) {
-      /* رد مش رد الحالة (مثلاً وسيط رجّع 502 بصيغة خطأ): نعامله زي انقطاع
-         الخدمة بدل ما نعتبره «القفل متوقف» ونفتح التطبيق بالغلط. */
-      if (!d || (d.ok === false && typeof d.available === 'undefined')) {
-        return offline(showErrors, cached, (d && d.error) || 'تعذّر التحقق من خدمة التفعيل');
-      }
-      state.checked = true;
-      state.reason = d.reason || '';
-      if (d.available === false) {
-        state.available = false;
-        state.enforced = false;
-        state.activated = false;
-        if (!warnedNoSecret) {
-          warnedNoSecret = true;
-          try { console.warn('[activation] خدمة التفعيل غير مفعّلة على الخادم: ' + (d.message || d.reason || '')); } catch (e) {}
-        }
-        writeCache({ available: false, enforced: false });
+    return isActivated().then(function (ok) {
+      state.activated = !!ok;
+      if (ok) {
         closeOverlay();
         activationSettled();
-        return state;
-      }
-      if (typeof d.serverNow === 'number' && isFinite(d.serverNow)) {
-        state.clockOffset = d.serverNow - Date.now();
-      }
-      state.available = true;
-      state.enforced = !!d.enforced;
-      state.activated = !!d.activated;
-      writeCache({ available: true, enforced: state.enforced, activated: state.activated });
-      if (state.enforced && !state.activated) {
+      } else {
         if (state.step !== 'code') state.step = 'passcode';
         render();
-      } else {
-        closeOverlay();
-        activationSettled();
       }
       return state;
-    }, function () {
-      return offline(showErrors, cached);
     });
   }
 
-  /* ---------- التشغيل ---------- */
   function start() {
+    state.desktop = window.__NIZAM_DESKTOP__ === true;
     state.deviceCode = deviceCode();
-    /* وعد واحد نشارك به شاشة الترحيب عشان ما تظهرش قبل حسم التفعيل */
+    if (state.desktop && !(window.crypto && window.crypto.subtle)) {
+      console.warn('[activation] Web Crypto غير متاح — شاشة التفعيل مش هتشتغل هنا.');
+    }
     try {
-      var p = refresh(false);
+      var p = refresh();
       window.__activationReady = (p && typeof p.then === 'function') ? p : Promise.resolve(state);
     } catch (e) {
       window.__activationReady = Promise.resolve(state);
     }
     try {
-      document.addEventListener('visibilitychange', function () {
-        if (!document.hidden) refresh(false);
-      });
-      setInterval(function () { if (!document.hidden) refresh(false); }, 10 * 60 * 1000);
       setInterval(function () {
         if (!document.hidden && document.getElementById('deviceActivation')) paintTimers();
       }, 1000);
@@ -570,9 +511,21 @@
     refresh: refresh,
     state: state,
     deviceCode: deviceCode,
-    token: token,
+    isActivated: isActivated,
     submitPasscode: submitPasscode,
-    submitCode: submitCode
+    submitCode: submitCode,
+    /* أدوات مساعدة للمطوّر/الاختبارات: نفس الخوارزمية */
+    local: true,
+    passcodeAt: passcodeAt,
+    activationAt: activationAt,
+    /* إعادة تعيين التفعيل على هذا الجهاز (للمطوّر فقط) */
+    reset: function () {
+      lsDel(PROOF_KEY);
+      state.activated = false;
+      state.step = 'passcode';
+      state.err = '';
+      return refresh();
+    }
   };
 
   if (document.readyState === 'loading') {

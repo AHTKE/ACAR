@@ -185,7 +185,7 @@
       </span>
       <span class="brand__text">
         <strong>WorkFlow</strong>
-        <small>الإصدار 1.0 · b20261205c</small>
+        <small>الإصدار 1.0 · b20261205d</small>
       </span>
     </button>
 
@@ -1085,8 +1085,9 @@
             <textarea id="waTemplate" rows="5" spellcheck="true"></textarea>
           </label>
           <p class="panel__note" style="margin:8px 0 12px">
-            المتاح للاستبدال: <b>{الاسم}</b> · <b>{التاريخ}</b> · <b>{قبل}</b> · <b>{المدفوع}</b> · <b>{المتبقي}</b> · <b>{اليوم}</b> · <b>{القسط}</b> · <b>{الشهور}</b> · <b>{المطلوب}</b>
-            (وتقدر تستخدم بالإنجليزي: {name} {date} {before} {paid} {rest} {day} {monthly} {months} {required})
+            المتاح للاستبدال: <b>{الاسم}</b> · <b>{التاريخ}</b> · <b>{قبل}</b> · <b>{المدفوع}</b> · <b>{المتبقي}</b> · <b>{اليوم}</b> · <b>{القسط}</b> · <b>{الشهور}</b> · <b>{المطلوب}</b> · <b>{المؤسسة}</b> · <b>{العنوان}</b> · <b>{هاتف}</b> · <b>{مواعيد}</b> · <b>{التوقيع}</b>
+            (وتقدر تستخدم بالإنجليزي: {name} {date} {before} {paid} {rest} {day} {monthly} {months} {required} {org} {address} {phone} {hours} {signature})
+            <br />بيانات <b>{المؤسسة}</b> و<b>{هاتف}</b> و<b>{العنوان}</b> و<b>{مواعيد}</b> بتتاخد من «الإعدادات ← بيانات المؤسسة»، والتوقيع بيتضاف تلقائيًا في آخر أي رسالة لو الاسم مكتوب.
           </p>
           <div class="form__row">
             <label class="field"><span>فئة العملاء المستهدفة</span>
@@ -1633,6 +1634,49 @@
       </div>
 
       <div class="settings-grid">
+        <div class="panel" style="grid-column:1/-1" id="orgProfilePanel" data-collapse data-collapse-key="settings-org" data-collapse-title="بيانات المؤسسة" data-collapse-icon="ic-user-plus">
+          <h3 class="panel__title"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-user-plus"/></svg> بيانات المؤسسة</h3>
+          <p class="panel__hint">اكتب بيانات مؤسستك مرة واحدة، وبتتوزّع تلقائيًا على: <b>واجهة التطبيق</b> (اسم البراند وعنوان الصفحة وشاشة الترحيب)، و<b>رسائل التحصيل عبر واتساب</b> (توقيع في آخر الرسالة + متغيّرات جاهزة)، و<b>تقارير Excel و PDF</b> (الترويسة والتذييل). كل البيانات دي محفوظة على جهازك بس.</p>
+          <div class="form__row">
+            <label class="field"><span>اسم المؤسسة *</span>
+              <input type="text" id="orgName" maxlength="60" placeholder="مثال: شركة النهضة للمقاولات" autocomplete="organization" />
+              <small class="field__hint">هو اللي بيظهر في الشريط الجانبي وفي توقيع الرسائل والتقارير. لو سيبته فاضي يفضل الاسم الافتراضي.</small>
+            </label>
+            <label class="field"><span>النشاط / وصف مختصر</span>
+              <input type="text" id="orgTagline" maxlength="80" placeholder="مثال: مقاولات وتشطيبات — خدمات متكاملة" />
+            </label>
+          </div>
+          <div class="form__row">
+            <label class="field field--full"><span>العنوان</span>
+              <input type="text" id="orgAddress" maxlength="120" placeholder="مثال: ١٢ ش الجلاء — المنصورة — الدقهلية" />
+            </label>
+          </div>
+          <div class="form__row">
+            <label class="field"><span>رقم التواصل الأساسي (واتساب)</span>
+              <input type="tel" id="orgPhone" maxlength="20" dir="ltr" placeholder="01000000000" autocomplete="tel" />
+            </label>
+            <label class="field"><span>رقم إضافي (اختياري)</span>
+              <input type="tel" id="orgPhone2" maxlength="20" dir="ltr" placeholder="01100000000" />
+            </label>
+            <label class="field"><span>البريد الإلكتروني (اختياري)</span>
+              <input type="email" id="orgEmail" maxlength="80" dir="ltr" placeholder="info@example.com" />
+            </label>
+          </div>
+          <div class="form__row">
+            <label class="field"><span>مواعيد العمل</span>
+              <input type="text" id="orgHours" maxlength="80" placeholder="مثال: السبت – الخميس، ٩ ص – ٥ م" />
+            </label>
+            <label class="field"><span>سطر إضافي في التذييل (اختياري)</span>
+              <input type="text" id="orgFooter" maxlength="120" placeholder="مثال: شكرًا لثقتكم — نخدمكم منذ ٢٠١٠" />
+            </label>
+          </div>
+          <div class="panel__note" id="orgPreview" style="white-space:pre-line;line-height:1.9"></div>
+          <div class="form__actions">
+            <button type="button" class="btn btn--primary" id="orgSaveBtn"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-check"/></svg> حفظ بيانات المؤسسة</button>
+            <button type="button" class="btn btn--ghost" id="orgResetBtn">مسح البيانات</button>
+          </div>
+        </div>
+
         <div class="panel">
           <h3 class="panel__title"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-lock"/></svg> تغيير كلمة المرور</h3>
           <form id="passwordForm" class="form" novalidate>
@@ -1673,17 +1717,6 @@
 
           <div id="importDataStatus" class="import-status" hidden></div>
           <div id="importDataPreview"></div>
-        </div>
-
-        <div class="panel" style="grid-column:1/-1" data-collapse data-collapse-key="settings-activation" data-collapse-title="حماية التفعيل والجهاز" data-collapse-icon="ic-lock">
-          <h3 class="panel__title"><svg viewBox="0 0 24 24" class="ico"><use href="#ic-lock"/></svg> حماية التفعيل والجهاز</h3>
-          <p class="panel__hint">أول مرة التطبيق يفتح على أي جهاز بيطلب <b>كلمة مرور تشغيلية</b> ثم <b>كود تفعيل مخصص لكود الجهاز</b>، وبعد التفعيل مرة واحدة بيفتح عادي على طول. الحالة هنا بتوضح هل الحماية شغالة فعلًا على الخادم ولا محتاجة ضبط.</p>
-          <div id="activationStatusBox" class="activation-status"></div>
-          <div class="form__actions" style="margin-top:12px">
-            <button type="button" class="btn btn--ghost" data-act-refresh="1">تحديث حالة الحماية</button>
-            <button type="button" class="btn btn--ghost" data-act-copy="1">نسخ كود الجهاز</button>
-            <button type="button" class="btn btn--primary" data-act-start="1" hidden>فتح شاشة التفعيل</button>
-          </div>
         </div>
 
         <div class="panel" style="grid-column:1/-1">
@@ -2419,6 +2452,7 @@ window.__retryAsset = function (el, name) {
 <script src="splash.js"></script>
 <script src="period.js"></script>
 <script src="help.js"></script>
+<script src="org-profile.js"></script>
 <script src="app-lock.js"></script>
 <script src="device-activation.js"></script>
 </body>

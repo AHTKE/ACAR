@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>مولّد أكواد تفعيل الأجهزة — WorkFlow</title>
+<title>مولّد أكواد تفعيل النسخة المكتبية — WorkFlow</title>
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
@@ -62,6 +62,10 @@
     background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
     border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.8; margin-top: 12px;
   }
+  .okbox {
+    background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.8; margin-top: 12px;
+  }
   ol { padding-inline-start: 20px; line-height: 2; font-size: 14px; color: #334155; }
   code.small { background: #eef2ff; padding: 2px 6px; border-radius: 6px; font-size: 13px; }
   .status { font-size: 13px; margin-top: 8px; min-height: 20px; font-weight: 600; }
@@ -76,39 +80,23 @@
     <div class="brand">
       <div class="mark">🔐</div>
       <div>
-        <h1>مولّد أكواد تفعيل الأجهزة</h1>
-        <div class="muted">WorkFlow — نظام الإدارة المتكامل</div>
+        <h1>مولّد أكواد تفعيل النسخة المكتبية</h1>
+        <div class="muted">WorkFlow — نظام الإدارة المتكامل · أداة المطوّر</div>
       </div>
     </div>
     <p>
-      الأداة دي بتشتغل على جهازك لوحده بدون إنترنت، ومفيش فيها أي بيانات بتتبعت لأي مكان.
-      كل الحسابات بتتعمل هنا في المتصفح بنفس الخوارزمية اللي على الخادم.
+      الأداة دي بتشتغل على جهازك لوحده بدون إنترنت وبدون أي سيرفر، ومفيش فيها أي بيانات بتتبعت لأي مكان.
+      الخوارزمية والسر المدمج <b>نفسهم حرفيًا</b> اللي جوّه التطبيق نفسه، فالكود اللي يطلع هنا هو نفسه اللي التطبيق مستنيه.
     </p>
-    <div class="warnbox">
-      ⚠️ خلّي الملف ده على جهازك أنت بس. <b>السر</b> اللي تحت هو مفتاح التوليد —
-      متحطّهوش على السيرفر ولا تبعته لحد، ولا ترفعه على GitHub.
+    <div class="okbox">
+      ✅ التطبيق بيتحقق محليًا على جهازه — مفيش خادم، مفيش API، ومفيش متغيّرات بيئة.
+      التفعيل بيحصل مرة واحدة وبعدها التطبيق بيفتح عادي حتى بدون إنترنت.
     </div>
   </div>
 
   <div class="card">
-    <h2>1) السر المشترك</h2>
-    <p class="muted">لازم يكون نفس القيمة اللي في متغيّر البيئة <code class="small">ACTIVATION_SECRET</code> على الخادم (16 حرف على الأقل).</p>
-    <label for="secret">السر (ACTIVATION_SECRET)</label>
-    <div class="row">
-      <input id="secret" type="password" autocomplete="off" spellcheck="false" placeholder="••••••••••••••••" />
-      <button class="ghost" id="toggleSecret" type="button">إظهار</button>
-      <button class="primary" id="saveSecret" type="button">حفظ</button>
-    </div>
-    <div class="actions" style="justify-content:flex-start;margin-top:10px">
-      <button class="ghost" id="genSecret" type="button">توليد سر جديد</button>
-      <button class="ghost" id="copySecret" type="button">نسخ السر</button>
-    </div>
-    <div class="status" id="secretStatus"></div>
-  </div>
-
-  <div class="card">
-    <h2>2) كلمة المرور التشغيلية <span class="badge">تتغيّر كل 5 دقائق</span></h2>
-    <p class="muted">اكتبها للمستخدم اللي عايز يفعّل جهازه. ملاحظة: الخادم بيقبل كلمة المرور الحالية واللي قبلها بسماحية، لكن خلّيه يبدأ فورًا.</p>
+    <h2>1) كلمة المرور التشغيلية <span class="badge">تتغيّر كل 5 دقائق</span></h2>
+    <p class="muted">اكتبها للمستخدم اللي عايز يفعّل جهازه. كلمة المرور مرتبطة بالوقت — ساعة الجهاز لازم تكون مضبوطة.</p>
     <div class="out">
       <div class="code" id="passCode">------</div>
       <div class="timer" id="passTimer">—</div>
@@ -117,8 +105,8 @@
   </div>
 
   <div class="card">
-    <h2>3) كود تفعيل جهاز <span class="badge">صالح 3 دقائق</span></h2>
-    <p class="muted">المستخدم بعد ما يكتب كلمة المرور هيشوف «كود الجهاز» (6 أرقام). اكتبه هنا وطلّع له كود التفعيل.</p>
+    <h2>2) كود تفعيل جهاز <span class="badge">صالح 3 دقائق</span></h2>
+    <p class="muted">المستخدم بعد ما يكتب كلمة المرور هيشوف «كود هذا الجهاز» (6 أرقام). اكتبه هنا وطلّع له كود التفعيل.</p>
     <label for="deviceCode">كود الجهاز (6 أرقام)</label>
     <input id="deviceCode" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="off" />
     <div class="out">
@@ -130,19 +118,31 @@
   </div>
 
   <div class="card">
-    <h2>طريقة التشغيل لأول مرة</h2>
+    <h2>طريقة التفعيل</h2>
     <ol>
-      <li>دوس <b>توليد سر جديد</b> وانسخه.</li>
-      <li>على Vercel: Settings ← Environment Variables ← أضف <code class="small">ACTIVATION_SECRET</code> بنفس القيمة، ثم أعِد النشر (Redeploy).</li>
-      <li>ارجع هنا واضغط <b>حفظ</b> — الأداة هتفضل فاكرة السر على الجهاز ده.</li>
-      <li>المستخدم بيفتح التطبيق ← بيكتب كلمة المرور اللي بتطلع فوق.</li>
-      <li>بيظهر له كود الجهاز ← تكتبه هنا ← بتديله كود التفعيل (3 دقائق).</li>
-      <li>بيكتبه ويضغط «تفعيل الجهاز» — التطبيق بيفتح وبيفضل مفعّل.</li>
+      <li>المستخدم بيفتح النسخة المكتبية ← بتظهر له شاشة «تفعيل النسخة المكتبية».</li>
+      <li>تكتب له <b>كلمة المرور</b> اللي فوق ← بيكتبها ويضغط «متابعة».</li>
+      <li>بيظهر له <b>كود هذا الجهاز</b> ← تكتبه هنا في الخانة اللي فوق.</li>
+      <li>بتنسخ له <b>كود التفعيل</b> ← بيكتبه ويضغط «تفعيل الجهاز».</li>
+      <li>خلاص — التطبيق بيفتح عادي من غير نت، ومش هيطلب منه تفعيل تاني على نفس الجهاز.</li>
     </ol>
     <p class="muted">
-      لو غيّرت السر، كل الأجهزة المفعّلة هتحتاج تفعيل جديد (التوكن القديم بيبقى غير صالح).
-      ساعة الجهاز لازم تكون مضبوطة، لأن الأكواد مرتبطة بالوقت.
+      التفعيل مربوط بكود الجهاز، فكود التفعيل بتاع جهاز ما يشتغلش على جهاز تاني.
+      لو المستخدم مسح بيانات التطبيق أو غيّر الجهاز، بيتولّد كود جهاز جديد وبيحتاج كود تفعيل جديد.
     </p>
+  </div>
+
+  <div class="card">
+    <h2>السر المدمج (للمطوّر فقط)</h2>
+    <p class="muted">القيمة دي مدمجة في كود التطبيق بنفس القيمة. متغيّرهاش إلا لو غيّرتها في الكود وأعدت بناء النسخة.</p>
+    <div class="row">
+      <input id="secret" type="password" autocomplete="off" spellcheck="false" readonly />
+      <button class="ghost" id="toggleSecret" type="button">إظهار</button>
+      <button class="ghost" id="copySecret" type="button">نسخ</button>
+    </div>
+    <div class="warnbox">
+      ⚠️ خلّي الملف ده على جهازك أنت بس — متحطّهوش على GitHub ولا على أي استضافة عامة.
+    </div>
   </div>
 
 </div>
@@ -151,9 +151,11 @@
 (function () {
   'use strict';
 
+  /* نفس السر المدمج في device-activation.js (هنا كنص واضح لأن الأداة للمطوّر فقط) */
+  var SECRET = 'NIZM-LOCAL-ACT-2026-7f3c9b1e5d8a4c60';
+
   var PASS_WINDOW = 5 * 60 * 1000;
   var CODE_WINDOW = 3 * 60 * 1000;
-  var KEY = 'nizam_activation_secret';
 
   function $(id) { return document.getElementById(id); }
   function enc(s) { return new TextEncoder().encode(String(s)); }
@@ -173,8 +175,6 @@
     return String(n).padStart(6, '0');
   }
 
-  function secret() { return String(($('secret').value || '')).trim(); }
-
   function setStatus(el, text, cls) {
     el.textContent = text || '';
     el.className = 'status' + (cls ? ' ' + cls : '');
@@ -187,28 +187,16 @@
     return (m > 0 ? m + ' دقيقة و ' : '') + s + ' ثانية';
   }
 
-  var tick = 0;
-
   async function render() {
-    var s = secret();
     var now = Date.now();
     var passEl = $('passCode'), actEl = $('actCode');
 
-    if (s.length < 16) {
-      passEl.textContent = '------';
-      actEl.textContent = '------';
-      $('passTimer').textContent = 'اكتب السر الأول';
-      $('actTimer').textContent = '—';
-      $('copyAct').disabled = true;
-      return;
-    }
-
     var pWin = Math.floor(now / PASS_WINDOW);
-    var pass = await six(s, 'pass:' + pWin);
+    var pass = await six(SECRET, 'pass:' + pWin);
     passEl.textContent = pass;
     var pLeft = PASS_WINDOW - (now % PASS_WINDOW);
     var pt = $('passTimer');
-    pt.textContent = 'باقي ' + fmt(pLeft) + ' (يتغيّر تلقائيًا)';
+    pt.textContent = 'باقي ' + fmt(pLeft) + ' (بتتغيّر تلقائيًا)';
     pt.className = 'timer' + (pLeft < 45000 ? ' warn' : '');
 
     var dev = String($('deviceCode').value || '').replace(/\D/g, '').slice(0, 6);
@@ -217,10 +205,12 @@
       actEl.textContent = '------';
       $('actTimer').textContent = 'اكتب كود الجهاز (6 أرقام)';
       $('copyAct').disabled = true;
+      window.__actCode = '';
       return;
     }
+
     var cWin = Math.floor(now / CODE_WINDOW);
-    var act = await six(s, 'act:' + dev + ':' + cWin);
+    var act = await six(SECRET, 'act:' + dev + ':' + cWin);
     actEl.textContent = act;
     var cLeft = CODE_WINDOW - (now % CODE_WINDOW);
     var at = $('actTimer');
@@ -242,21 +232,17 @@
       ta.select();
       try { document.execCommand('copy'); } catch (e) {}
       document.body.removeChild(ta);
-      setStatus($('secretStatus'), 'تم نسخ ' + label + ' ✓', 'ok');
+      setStatus($('actStatus'), 'تم نسخ ' + label + ' ✓', 'ok');
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        setStatus($('secretStatus'), 'تم نسخ ' + label + ' ✓', 'ok');
+        setStatus($('actStatus'), 'تم نسخ ' + label + ' ✓', 'ok');
       }, fallback);
       return;
     }
     fallback();
   }
 
-  $('secret').addEventListener('input', function () {
-    setStatus($('secretStatus'), '');
-    render();
-  });
   $('deviceCode').addEventListener('input', function () { render(); });
 
   $('toggleSecret').addEventListener('click', function () {
@@ -265,54 +251,18 @@
     $('toggleSecret').textContent = i.type === 'password' ? 'إظهار' : 'إخفاء';
   });
 
-  $('saveSecret').addEventListener('click', function () {
-    var s = secret();
-    if (s.length < 16) return setStatus($('secretStatus'), 'السر لازم 16 حرف على الأقل', 'bad');
-    try { localStorage.setItem(KEY, s); } catch (e) {}
-    setStatus($('secretStatus'), 'تم الحفظ على الجهاز ده ✓ — حطّ نفس القيمة في ACTIVATION_SECRET على الخادم', 'ok');
-    render();
-  });
+  $('copySecret').addEventListener('click', function () { copy(SECRET, 'السر'); });
+  $('copyPass').addEventListener('click', function () { if (window.__passCode) copy(window.__passCode, 'كلمة المرور'); });
+  $('copyAct').addEventListener('click', function () { if (window.__actCode) copy(window.__actCode, 'كود التفعيل'); });
 
-  $('genSecret').addEventListener('click', function () {
-    var a = new Uint8Array(24);
-    crypto.getRandomValues(a);
-    var s = '';
-    for (var i = 0; i < a.length; i++) s += ('0' + a[i].toString(16)).slice(-2);
-    $('secret').value = s;
-    $('secret').type = 'text';
-    $('toggleSecret').textContent = 'إخفاء';
-    setStatus($('secretStatus'), 'سر جديد جاهز — انسخه واحفظه، وبعد كده حطه في ACTIVATION_SECRET على الخادم', 'ok');
-    render();
-  });
-
-  $('copySecret').addEventListener('click', function () {
-    var s = secret();
-    if (s.length < 16) return setStatus($('secretStatus'), 'مفيش سر صالح', 'bad');
-    copy(s, 'السر');
-  });
-
-  $('copyPass').addEventListener('click', function () {
-    if (window.__passCode) copy(window.__passCode, 'كلمة المرور');
-  });
-
-  $('copyAct').addEventListener('click', function () {
-    if (window.__actCode) copy(window.__actCode, 'كود التفعيل');
-  });
-
-  try {
-    var saved = localStorage.getItem(KEY);
-    if (saved) $('secret').value = saved;
-  } catch (e) {}
+  $('secret').value = SECRET;
 
   if (!(window.crypto && window.crypto.subtle)) {
-    setStatus($('secretStatus'), 'المتصفح ده مش بيدعم Web Crypto — افتح الملف في Chrome أو Edge حديث.', 'bad');
+    setStatus($('actStatus'), 'المتصفح ده مش بيدعم Web Crypto — افتح الملف في Chrome أو Edge حديث.', 'bad');
   }
 
   render();
-  setInterval(function () {
-    tick++;
-    if (tick % 1 === 0) render();
-  }, 1000);
+  setInterval(render, 1000);
 })();
 </script>
 </body>

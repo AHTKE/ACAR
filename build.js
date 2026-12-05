@@ -19,6 +19,7 @@ const FILES = [
   'customer-extra.js',
   'warehouse-catalog.js',
   'app-lock.js',
+  'org-profile.js',
   'device-activation.js',
   'splash.js',
   'period.js',

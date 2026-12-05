@@ -16,6 +16,45 @@
   var CANVAS_W = 1240;        /* دقة الرسم */
   var JPEG_QUALITY = 0.86;
 
+  /* ---------------------------------------------------------- هوية المؤسسة
+     التقارير بتاخد اسم/عنوان/أرقام/مواعيد المؤسسة من org-profile.js لو موجود،
+     وإلا يفضل الاسم الافتراضي. كله محلي ومفيش أي اعتماد خارجي. */
+  function orgInfo() {
+    try {
+      if (typeof window !== 'undefined' && window.NizamOrg && typeof window.NizamOrg.get === 'function') {
+        return window.NizamOrg.get();
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function orgName() {
+    var o = orgInfo();
+    return (o && o.name) || 'نظام الإدارة المتكامل';
+  }
+
+  function orgContact() {
+    var o = orgInfo();
+    if (!o) return '';
+    var bits = [];
+    if (o.phone) bits.push('ت: ' + o.phone);
+    if (o.phone2) bits.push(o.phone2);
+    if (o.email) bits.push(o.email);
+    return bits.join(' · ');
+  }
+
+  function orgLines() {
+    var o = orgInfo();
+    if (!o || !o.name) return [];
+    var out = [];
+    if (o.tagline) out.push(o.tagline);
+    if (o.address) out.push(o.address);
+    var contact = orgContact();
+    if (contact) out.push(contact);
+    if (o.hours) out.push('مواعيد العمل: ' + o.hours);
+    return out;
+  }
+
   /* ---------------------------------------------------------- نص وبايتات */
   var TEXT_ENC = (typeof TextEncoder !== 'undefined') ? new TextEncoder() : null;
 
@@ -239,7 +278,8 @@
     /* ---------- رأس الورقة ---------- */
     if (sheet.title) mergedRow(sheet.title, 1, 42);
     if (sheet.subtitle) mergedRow(sheet.subtitle, 2, 24);
-    mergedRow('نظام الإدارة المتكامل — تاريخ الإصدار: ' + new Date().toLocaleString('ar-EG'), 2, 22);
+    mergedRow(orgName() + ' — تاريخ الإصدار: ' + new Date().toLocaleString('ar-EG'), 2, 22);
+    orgLines().forEach(function (line) { if (line) mergedRow(line, 2, 16); });
     blankRow(4);
 
     /* ---------- رأس الجدول ---------- */
@@ -684,7 +724,7 @@
       ctx.direction = 'rtl';
       ctx.fillStyle = 'rgba(255,255,255,.78)';
       ctx.font = '600 20px ' + FONT;
-      ctx.fillText('نظام الإدارة المتكامل', W - M, 38);
+      ctx.fillText(orgName(), W - M, 38);
 
       ctx.fillStyle = C.white;
       ctx.font = '800 40px ' + FONT;
@@ -1013,7 +1053,7 @@
       c2.fillStyle = C.muted;
       c2.font = '400 16px ' + FONT;
       c2.textAlign = 'right';
-      c2.fillText('نظام الإدارة المتكامل — ' + (list[0].title || ''), cv.width - M, fy);
+      c2.fillText(orgName() + (list[0].title ? ' — ' + list[0].title : '') + (orgContact() ? ' · ' + orgContact() : ''), cv.width - M, fy);
 
       c2.textAlign = 'center';
       c2.fillStyle = C.soft;

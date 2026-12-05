@@ -810,7 +810,7 @@ const server = http.createServer(async (req, res) => {
     /* بيئة موثوقة (جهاز المالك) = صلاحيات كاملة فوراً بدون أي طلب شبكة.
        نحقنها دائمًا: الصفحة نفسها بتشير للاسم في منطق الـgate، فوجود
        الاسم في النص مش معناه إنه متعرّف وقت التشغيل. */
-    html = html.replace('<head>', '<head>\n  <script>window.APP_TRUSTED_RUNTIME = true;</script>');
+    html = html.replace('<head>', '<head>\n  <script>window.APP_TRUSTED_RUNTIME = true; window.__NIZAM_DESKTOP__ = true;</script>');
     if (html.indexOf('/local/boot.js') < 0) {
       html = html.replace(/<script\s+src="export\.js"/,
         '<script src="/local/boot.js"></script>\n  <script src="export.js"');

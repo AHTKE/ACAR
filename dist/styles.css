@@ -2348,22 +2348,3 @@ body{overflow-x:hidden}
 @media (prefers-reduced-motion:reduce){
   .mcell.is-selected,.month-card.is-selected{transition:none}
 }
-
-/* ---------- لوحة حالة حماية التفعيل (الإعدادات) ---------- */
-.activation-status{
-  border:1px solid var(--line);border-radius:14px;padding:12px 14px;
-  background:rgba(255,255,255,.02);
-}
-.activation-status__row{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:7px 0;font-size:13px;color:var(--muted);
-}
-.activation-status__row+.activation-status__row{border-top:1px dashed var(--line)}
-.activation-status__code{
-  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;
-  letter-spacing:.22em;color:var(--text);direction:ltr;
-}
-.activation-status__note{font-size:12.5px;line-height:1.85;color:var(--muted-2);margin:8px 0 0}
-.activation-status__note b{color:var(--text)}
-[data-theme="light"] .activation-status{background:#f7f9fc;border-color:#dde5ef}
-[data-theme="light"] .activation-status__note{color:#516079}

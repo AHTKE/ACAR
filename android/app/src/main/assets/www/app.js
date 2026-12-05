@@ -320,7 +320,6 @@
     if (id === 'partner-profile') step(function () { renderPartnerProfile(); }, 'ملف الشريك');
     if (id === 'member-profile') step(function () { renderMemberProfile(); }, 'ملف العضو');
     if (id === 'operations') step(function () { renderOperations(); }, 'العمليات');
-    if (id === 'settings') step(function () { renderActivationStatus(); }, 'حالة التفعيل');
     if (id === 'settings') step(function () { renderDataSafety(); }, 'سلامة البيانات');
     if (id === 'settings') step(function () { renderImportPanel(); }, 'استبدال البيانات من ملف');
     if (id === 'settings') step(function () { renderSectionLocks(); }, 'أقفال الأقسام');
@@ -1588,7 +1587,7 @@
     var d = derive(c);
     return {
       title: 'ملف العميل: ' + (c.name || ''),
-      subtitle: 'نظام الإدارة المتكامل — ' + new Date().toLocaleDateString('ar-EG'),
+      subtitle: orgReportName() + ' — ' + new Date().toLocaleDateString('ar-EG'),
       columns: ['البند', 'القيمة'],
       moneyCols: [1],
       totalRow: false,
@@ -2931,7 +2930,7 @@
     });
     return {
       title: 'كشف حساب مورد: ' + (s.name || ''),
-      subtitle: 'نظام الإدارة المتكامل — ' + new Date().toLocaleDateString('ar-EG'),
+      subtitle: orgReportName() + ' — ' + new Date().toLocaleDateString('ar-EG'),
       columns: ['البند', 'الوارد', 'المدفوع'],
       moneyCols: [1, 2],
       totalRow: false,
@@ -6126,7 +6125,7 @@
     });
     return {
       title: 'ملخّص التطبيق',
-      subtitle: 'نظام الإدارة المتكامل — ' + new Date().toLocaleDateString('ar-EG'),
+      subtitle: orgReportName() + ' — ' + new Date().toLocaleDateString('ar-EG'),
       columns: ['القسم', 'العدد', 'الإجمالي / المستحق', 'المتبقي / الصافي'],
       moneyCols: [2, 3],
       totalRow: false,
@@ -10129,63 +10128,6 @@
     return fixed;
   }
 
-  /* ---------- حماية التفعيل: حالة الخدمة والجهاز ---------- */
-  function actModule() {
-    try { return window.__deviceActivation || null; } catch (e) { return null; }
-  }
-
-  function actDeviceCode() {
-    var m = actModule();
-    try { if (m && typeof m.deviceCode === 'function') return m.deviceCode(); } catch (e) {}
-    try { return localStorage.getItem('device_activation_code') || ''; } catch (e2) { return ''; }
-  }
-
-  /* بتعرض للمستخدم (وللمسؤول) هل حماية التفعيل شغالة فعلًا على الخادم،
-     ومحتاجة إيه لو مش شغالة — بدل ما كل حاجة تفشل في صمت. */
-  function renderActivationStatus() {
-    var box = $('#activationStatusBox');
-    if (!box) return;
-    var m = actModule();
-    var st = (m && m.state) ? m.state : null;
-    var code = actDeviceCode() || '—';
-    var tone = 'tag--net', label = 'جارٍ التحقق…', body = '';
-
-    if (!m) {
-      tone = 'tag--warn';
-      label = 'موديول التفعيل غير محمّل';
-      body = 'شاشة الحماية مش موجودة في هذه النسخة — راجع تحميل device-activation.js.';
-    } else if (st && st.available === false) {
-      tone = 'tag--warn';
-      label = 'الحماية مش شغالة على الخادم';
-      body = 'خدمة التفعيل راجعة «غير مفعّلة»: المتغيّر <b>ACTIVATION_SECRET</b> مش مضبوط على الخادم، ' +
-        'فالتطبيق بيفتح على كل الأجهزة بدون شاشة تفعيل. بعد ما يتضبط السر (نفس اللي في أداة توليد الأكواد) ' +
-        'الحماية بتشتغل تلقائيًا من غير أي تحديث للتطبيق.';
-    } else if (st && st.enforced && st.activated) {
-      tone = 'tag--in';
-      label = 'الجهاز مفعّل ✓';
-      body = 'الجهاز ده اتفاعل قبل كده والتفعيل محفوظ عليه، فبيفتح عادي بدون طلب كود — حتى لو النت قطع.';
-    } else if (st && st.enforced && !st.activated) {
-      tone = 'tag--warn';
-      label = 'الجهاز محتاج تفعيل';
-      body = 'الحماية شغالة والجهاز ده لسه ما اتفاعلش. اضغط «فتح شاشة التفعيل» وكمّل بكلمة المرور التشغيلية وكود التفعيل.';
-    } else if (st && st.checked === false && st.reason === 'OFFLINE') {
-      tone = 'tag--warn';
-      label = 'مفيش اتصال بالخدمة';
-      body = 'مش قادرين نتأكد من حالة الحماية دلوقتي: جهاز مفعّل قبل كده بيفتح عادي، وجهاز جديد بيفتح بدون قفل لحد أول اتصال ناجح.';
-    } else {
-      body = 'الحماية متاحة والفحص رجع بدون طلب تفعيل لهذا الجهاز.';
-    }
-
-    box.innerHTML =
-      '<div class="activation-status__row"><span>حالة الحماية</span><span class="tag ' + tone + '">' + esc(label) + '</span></div>' +
-      '<div class="activation-status__row"><span>كود الجهاز</span><b class="activation-status__code">' + esc(code) + '</b></div>' +
-      (body ? '<p class="activation-status__note">' + body + '</p>' : '');
-
-    var startBtn = document.querySelector('[data-act-start]');
-    if (startBtn) startBtn.hidden = !(st && st.enforced && !st.activated);
-  }
-  window.__renderActivationStatus = renderActivationStatus;
-
   function renderDataSafety() {
     var box = $('#dataSafetyBody');
     if (!box) return;
@@ -10395,12 +10337,36 @@
     return d;
   }
 
+  /* بيانات المؤسسة: مصدر واحد للحقيقة في org-profile.js */
+  function orgInfo() {
+    try {
+      if (window.NizamOrg && typeof window.NizamOrg.get === 'function') return window.NizamOrg.get();
+    } catch (e) {}
+    return { name: '', tagline: '', address: '', phone: '', phone2: '', email: '', hours: '', footer: '' };
+  }
+
+  function orgSignature() {
+    try {
+      if (window.NizamOrg && typeof window.NizamOrg.signature === 'function') return window.NizamOrg.signature();
+    } catch (e) {}
+    return '';
+  }
+
+  function orgReportName() {
+    try {
+      if (window.NizamOrg && typeof window.NizamOrg.reportLine === 'function') return window.NizamOrg.reportLine();
+    } catch (e) {}
+    return 'نظام الإدارة المتكامل';
+  }
+
   function waFill(tpl, c, info) {
     var d = derive(c);
     var plan = monthlyPlan(c);
     var monthsTxt = plan.overdueMonths.length
       ? plan.overdueMonths.map(function (m) { return monthLabel(m.key); }).join('، ')
       : 'لا يوجد';
+    var org = orgInfo();
+    var sign = orgSignature();
     var map = {
       '{الاسم}': c.name || '', '{name}': c.name || '',
       '{التاريخ}': formatDate(info.date), '{date}': formatDate(info.date),
@@ -10410,10 +10376,20 @@
       '{اليوم}': plan.day ? String(plan.day) : '—', '{day}': plan.day ? String(plan.day) : '—',
       '{القسط}': money(plan.monthly || 0), '{monthly}': money(plan.monthly || 0),
       '{الشهور}': monthsTxt, '{months}': monthsTxt,
-      '{المطلوب}': money(plan.requiredNow || 0), '{required}': money(plan.requiredNow || 0)
+      '{المطلوب}': money(plan.requiredNow || 0), '{required}': money(plan.requiredNow || 0),
+      '{المؤسسة}': org.name || '', '{org}': org.name || '', '{المؤسسه}': org.name || '',
+      '{النشاط}': org.tagline || '', '{tagline}': org.tagline || '',
+      '{العنوان}': org.address || '', '{address}': org.address || '',
+      '{هاتف}': org.phone || '', '{phone}': org.phone || '',
+      '{هاتف٢}': org.phone2 || '', '{phone2}': org.phone2 || '',
+      '{مواعيد}': org.hours || '', '{hours}': org.hours || '',
+      '{التوقيع}': sign, '{signature}': sign
     };
     var out = String(tpl == null ? '' : tpl);
     for (var k in map) if (Object.prototype.hasOwnProperty.call(map, k)) out = out.split(k).join(map[k]);
+    /* التوقيع الرسمي بيتضاف مرة واحدة في آخر الرسالة لو اسم المؤسسة مكتوب
+       ومش موجود أصلًا في النص — عشان توقيع كل رسالة بيتوافق مع الإعدادات. */
+    if (sign && out.indexOf(sign) < 0) out = out.replace(/\s+$/, '') + '\n\n— ' + sign;
     return out;
   }
 
@@ -10528,6 +10504,13 @@
       prev.textContent = pv;
     }
   }
+
+  /* أي تغيير في بيانات المؤسسة يعيد بناء رسائل واتساب فورًا */
+  try {
+    window.addEventListener('nizam:org', function () {
+      try { renderWaPanel(); } catch (e) {}
+    });
+  } catch (eOrg) {}
 
   function waLink(text, phone) {
     var digits = waDigits(phone);
@@ -12026,38 +12009,6 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    var actBtn = t.closest('[data-act-refresh]');
-    if (actBtn) {
-      var am = actModule();
-      if (!am || typeof am.refresh !== 'function') { toast('موديول التفعيل غير محمّل', false); return; }
-      actBtn.disabled = true;
-      Promise.resolve(am.refresh(true)).then(function (st) {
-        actBtn.disabled = false;
-        renderActivationStatus();
-        var off = !!(st && st.available === false);
-        toast(off ? 'خدمة التفعيل غير مفعّلة على الخادم' : 'تم تحديث حالة الحماية ✓', !off);
-      }, function () {
-        actBtn.disabled = false;
-        renderActivationStatus();
-        toast('تعذّر الاتصال بخدمة التفعيل', false);
-      });
-      return;
-    }
-    if (t.closest('[data-act-copy]')) {
-      var code = actDeviceCode();
-      if (!code) { toast('كود الجهاز لسه بيتولّد — جرّب بعد لحظة', false); return; }
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(code).then(function () { toast('تم نسخ كود الجهاز ✓'); }, function () { toast('كود الجهاز: ' + code); });
-        } else { toast('كود الجهاز: ' + code); }
-      } catch (eCopy) { toast('كود الجهاز: ' + code); }
-      return;
-    }
-    if (t.closest('[data-act-start]')) {
-      var am2 = actModule();
-      if (am2 && typeof am2.refresh === 'function') am2.refresh(true);
-      return;
-    }
     if (t.closest('[data-mirror-restore]')) {
       mirrorRecover(true);
       return;
