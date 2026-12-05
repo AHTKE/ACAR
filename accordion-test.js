@@ -13,6 +13,7 @@ const htmlSrc = fs.readFileSync('dist/index.html', 'utf8');
 const appSrc = fs.readFileSync('dist/app.js', 'utf8');
 const impSrc = fs.readFileSync('dist/importer.js', 'utf8');
 const expSrc = fs.readFileSync('dist/export.js', 'utf8');
+const perSrc = fs.readFileSync('dist/period.js', 'utf8');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => {
@@ -34,6 +35,7 @@ function boot(seed, extra) {
   const html = htmlSrc
     .replace(/<script[^>]*src="export\.js"[^>]*>\s*<\/script>/, () => '<script>' + expSrc + '</script>')
     .replace(/<script[^>]*src="importer\.js"[^>]*>\s*<\/script>/, () => '<script>' + impSrc + '</script>')
+    .replace(/<script[^>]*src="period\.js"[^>]*>\s*<\/script>/, () => '<script>' + perSrc + '</script>')
     .replace(/<script[^>]*src="app\.js"[^>]*>\s*<\/script>/, () => '<script>' + appSrc + '</script>');
 
   const dom = new JSDOM(html, {
@@ -74,8 +76,8 @@ const unlock = (t) => {
 
   const filterPanel = t.$('[data-collapse-key="collection-filters"]');
   ok('لوحة البحث والتصفية بقت قسم بسهم', !!filterPanel && !!filterPanel.querySelector('.acc__head'));
-  ok('حقل «من تاريخ» موجود', !!t.$('#collectionFrom'));
-  ok('حقل «إلى تاريخ» موجود', !!t.$('#collectionTo'));
+  ok('مفيش حقول تاريخ جوه لوحة البحث (مكان واحد للتاريخ)', !t.$('#collectionFrom') && !t.$('#collectionTo'));
+  ok('شريط «الفترة» هو مصدر التاريخ الوحيد', !!t.$('#view-collection [data-period="collection"] [data-p-from]'));
   ok('القسم مقفول افتراضياً (يتفتح بالضغط على السهم)', !!filterPanel && !filterPanel.classList.contains('is-open'));
 
   const waPanel = t.$('[data-collapse-key="collection-wa"]');
@@ -114,20 +116,22 @@ const unlock = (t) => {
   const collect = t.$('[data-collapse-key="profile-collect"]');
   ok('قسم التحصيل مقفول افتراضياً زي باقي الأقسام', !!collect && !collect.classList.contains('is-open'));
 
-  console.log('\n[3] نطاق التاريخ بيفلتر العملاء');
+  console.log('\n[3] شريط «الفترة» الوحيد هو اللي يفلتر القائمة');
   t.click(t.$('[data-go="collection"]'));
-  await t.wait(150);
+  await t.wait(300);
+  ok('مفيش فلتر تاريخ مكرر في لوحة البحث', !t.$('#collectionFrom') && !t.$('#collectionTo'));
+  ok('شريط الفترة موجود في صفحة التحصيل', !!t.$('[data-period="collection"]'));
+  ok('فيه حقلين تاريخ بس في الصفحة كلها', t.$$('#view-collection [data-p-from]').length === 1,
+    String(t.$$('#view-collection [data-p-from]').length));
   const rowsAll = t.$$('#collectTbody tr.collection-row').length;
-  const from = t.$('#collectionFrom');
-  from.value = '2026-10-01';
-  from.dispatchEvent(new t.w.Event('change', { bubbles: true }));
-  await t.wait(80);
+  t.w.__period.setRange('collection', '2026-10-01', '');
+  await t.wait(100);
   const rowsFiltered = t.$$('#collectTbody tr.collection-row').length;
   ok('بدون تاريخ: عميلين', rowsAll === 2, 'rows=' + rowsAll);
-  ok('بعد «من تاريخ»: عميل واحد بس (اللي دفع في أكتوبر)', rowsFiltered === 1, 'rows=' + rowsFiltered);
-  t.click(t.$('#collectionClearDates'));
-  await t.wait(80);
-  ok('مسح التاريخ بيرجّع الكل', t.$$('#collectTbody tr.collection-row').length === 2);
+  ok('بعد تاريخ الفترة: عميل واحد بس (اللي دفع في أكتوبر)', rowsFiltered === 1, 'rows=' + rowsFiltered);
+  t.w.__period.setRange('collection', '', '');
+  await t.wait(100);
+  ok('مسح الفترة بيرجّع الكل', t.$$('#collectTbody tr.collection-row').length === 2);
 
   console.log('\n[4] الحالة بتفضل بعد إعادة التشغيل');
   const t2 = boot(CUSTOMERS, {

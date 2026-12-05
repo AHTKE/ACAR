@@ -12,7 +12,8 @@
   var TARGETS = [
     { id: 'ledger', label: 'الدواخل والخوارج', view: 'view-ledger', tbody: 'ledgerTbody', anchor: 'ledgerSummary' },
     { id: 'stores', label: 'المخازن', view: 'view-stores', tbody: 'storeTbody', anchor: 'storeSummary' },
-    { id: 'collection', label: 'التحصيل', view: 'view-collection', anchor: 'collectionSummary', custom: 'collection' }
+    /* قبل الملخص مباشرة: تاريخ واحد في أعلى الصفحة يحكم القائمة والتقرير */
+    { id: 'collection', label: 'التحصيل', view: 'view-collection', anchor: 'collectionSummary', before: true, custom: 'collection' }
   ];
 
   /* ---------- التحصيل: دفعات العملاء خلال الفترة (من البيانات مش من الجدول) ---------- */
@@ -161,10 +162,13 @@
   }
 
   function barHTML(t, st, res) {
+    var headNote = t.custom === 'collection'
+      ? 'تاريخ واحد يحكم قائمة العملاء والملخص وتصدير Excel/PDF — القائمة بتعرض العملاء اللي آخر تحصيل لهم داخل الفترة.'
+      : 'تاريخ واحد يحكم الجدول والملخص وتصدير Excel/PDF.';
     return '' +
       '<div class="period-bar" data-period="' + t.id + '">' +
-        '<div class="period-bar__head"><b>تقرير الفترة والتصدير</b>' +
-          '<small>تاريخ مستقل عن فلتر قائمة العملاء — بيحسب تحصيلات/حركات الفترة ويصدّرها Excel أو PDF.</small></div>' +
+        '<div class="period-bar__head"><b>الفترة</b>' +
+          '<small>' + headNote + '</small></div>' +
         '<div class="period-bar__row">' +
           '<label class="field"><span>من تاريخ</span><input type="date" data-p-from="' + t.id + '" value="' + (st.from || '') + '" /></label>' +
           '<label class="field"><span>إلى تاريخ</span><input type="date" data-p-to="' + t.id + '" value="' + (st.to || '') + '" /></label>' +
@@ -203,7 +207,7 @@
     var holder = document.createElement('div');
     holder.innerHTML = barHTML(t, state(t.id), compute(t.id));
     var host = document.getElementById(t.anchor);
-    if (host && host.parentNode) host.parentNode.insertBefore(holder.firstChild, host.nextSibling);
+    if (host && host.parentNode) host.parentNode.insertBefore(holder.firstChild, t.before ? host : host.nextSibling);
     else view.insertBefore(holder.firstChild, view.firstChild);
   }
 
@@ -217,14 +221,22 @@
   }
 
   function setRange(id, from, to) {
-    saveState(id, { from: from || '', to: to || '' });
+    from = from || '';
+    to = to || '';
+    /* لو التاريخين معكوسين بنرتبهم تلقائيًا — نفس الفلتر في كل الصفحات */
+    if (from && to && from > to) { var tmp = from; from = to; to = tmp; }
+    saveState(id, { from: from, to: to });
     var bar = document.querySelector('[data-period="' + id + '"]');
     if (bar) {
       var f = bar.querySelector('[data-p-from]'), tt = bar.querySelector('[data-p-to]');
-      if (f) f.value = from || '';
-      if (tt) tt.value = to || '';
+      if (f) f.value = from;
+      if (tt) tt.value = to;
     }
     apply(id);
+    /* إعلان لكل الصفحة: أي جزء بيعرض نفس الفترة (قائمة التحصيل مثلًا) يحدّث نفسه */
+    try {
+      document.dispatchEvent(new CustomEvent('nizam:period', { detail: { id: id, from: from, to: to } }));
+    } catch (e) {}
   }
 
   function quick(id, kind) {
@@ -512,6 +524,7 @@
   window.__period = {
     targets: TARGETS,
     setRange: setRange,
+    range: state,
     apply: apply,
     compute: compute,
     sheetFor: sheetFor,

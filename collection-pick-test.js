@@ -14,6 +14,7 @@ const htmlSrc = fs.readFileSync('dist/index.html', 'utf8');
 const appSrc = fs.readFileSync('dist/app.js', 'utf8');
 const expSrc = fs.readFileSync('dist/export.js', 'utf8');
 const mSrc = fs.readFileSync('dist/monthly.js', 'utf8');
+const perSrc = fs.readFileSync('dist/period.js', 'utf8');
 
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => {
@@ -44,6 +45,7 @@ function boot() {
   const html = htmlSrc
     .replace(/<script[^>]*src="export\.js"[^>]*>\s*<\/script>/, () => '<script>' + expSrc + '</script>')
     .replace(/<script[^>]*src="monthly\.js"[^>]*>\s*<\/script>/, () => '<script>' + mSrc + '</script>')
+    .replace(/<script[^>]*src="period\.js"[^>]*>\s*<\/script>/, () => '<script>' + perSrc + '</script>')
     .replace(/<script[^>]*src="app\.js"[^>]*>\s*<\/script>/, () => '<script>' + appSrc + '</script>');
 
   const dom = new JSDOM(html, {
@@ -208,22 +210,32 @@ const unlock = (t) => {
   ok('الضغط على زر الإرسال ما فتحش/ما قفلش تفاصيل العميل',
     !!t.$('#collectTbody .collection-detail') === detailBefore);
 
-  console.log('\n[8] فلتر التاريخ بيستجيب فورًا ويظبط الترتيب');
-  const fromEl = t.$('#collectionFrom'), toEl = t.$('#collectionTo');
-  fromEl.value = '2026-10-01';
-  toEl.value = '2026-01-01';
-  fromEl.dispatchEvent(new t.w.Event('input', { bubbles: true }));
-  await t.wait(90);
+  console.log('\n[8] تاريخ واحد: شريط «الفترة» يفلتر القائمة والتقرير معًا');
+  ok('مفيش فلتر تاريخ مكرر في لوحة البحث', !t.$('#collectionFrom') && !t.$('#collectionTo'));
+  const pbar = t.$('#view-collection [data-period="collection"]');
+  ok('شريط الفترة موجود في صفحة التحصيل', !!pbar);
+  ok('فيه مكان واحد بس لتحديد التاريخ', t.$$('#view-collection [data-p-from]').length === 1,
+    String(t.$$('#view-collection [data-p-from]').length));
+  const pFrom = pbar.querySelector('[data-p-from]'), pTo = pbar.querySelector('[data-p-to]');
+  pFrom.value = '2026-10-01';
+  pTo.value = '2026-01-01';
+  pFrom.dispatchEvent(new t.w.Event('change', { bubbles: true }));
+  await t.wait(120);
   ok('التاريخين اترتبوا تلقائيًا (من الأقدم للأحدث)',
-    fromEl.value === '2026-01-01' && toEl.value === '2026-10-01', fromEl.value + ' / ' + toEl.value);
-  ok('الفلتر طبّق على القائمة فورًا (عميل واحد آخر تحصيله داخل يناير–أكتوبر 2026)',
+    pFrom.value === '2026-01-01' && pTo.value === '2026-10-01', pFrom.value + ' / ' + pTo.value);
+  ok('القائمة اتفلترت فورًا بنفس الفترة (عميل واحد آخر تحصيله داخل يناير–أكتوبر 2026)',
     t.$$('#collectTbody tr.collection-row').length === 1,
     String(t.$$('#collectTbody tr.collection-row').length));
-  ok('عدّاد العميلين بيوضح الفترة المختارة', /عميل/.test(t.$('#collectionCount').textContent) &&
+  ok('عدّاد العملاء بيوضح نفس الفترة', /عميل/.test(t.$('#collectionCount').textContent) &&
     /01\/2026/.test(t.$('#collectionCount').textContent), t.$('#collectionCount').textContent);
-  t.click(t.$('#collectionClearDates'));
-  await t.wait(90);
-  ok('مسح التاريخ بيرجّع كل العملاء', t.$$('#collectTbody tr.collection-row').length === 2,
+  const periodSum = t.$('#periodSum-collection');
+  ok('ملخص الفترة اتحسب على نفس التاريخ', !!periodSum && periodSum.textContent.indexOf('يناير') === -1 &&
+    /عدد الدفعات/.test(periodSum.textContent), periodSum ? periodSum.textContent.slice(0, 80) : '—');
+  ok('أزرار التصدير لسه موجودة في نفس الشريط',
+    !!pbar.querySelector('[data-p-export="xlsx"]') && !!pbar.querySelector('[data-p-export="pdf"]'));
+  t.click(pbar.querySelector('[data-p-quick="all"]'));
+  await t.wait(120);
+  ok('زر «الكل» بيرجّع كل العملاء', t.$$('#collectTbody tr.collection-row').length === 2,
     String(t.$$('#collectTbody tr.collection-row').length));
 
   ok('لا أخطاء في نهاية الاختبار', t.errs.length === 0, t.errs.join(' | '));

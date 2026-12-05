@@ -3776,6 +3776,19 @@
     return el ? String(el.value || '') : '';
   }
 
+  /* فترة التحصيل: مصدر واحد للحقيقة — شريط «الفترة» اللي بيحكم القائمة
+     والملخص والتقرير والتصدير مع بعض. لو period.js مش محمّل، بنرجع للفلاتر القديمة. */
+  function collectionRange() {
+    try {
+      if (window.__period && typeof window.__period.range === 'function') {
+        var r = window.__period.range('collection');
+        if (r) return { from: r.from || '', to: r.to || '' };
+      }
+    } catch (e) {}
+    var f = $('#collectionFrom'), t = $('#collectionTo');
+    return { from: f ? String(f.value || '') : '', to: t ? String(t.value || '') : '' };
+  }
+
   function colInitials(name) {
     var parts = String(name || '').trim().split(/\s+/);
     if (!parts[0]) return '؟';
@@ -4101,16 +4114,11 @@
       });
     }
 
-    /* فلتر نطاق التاريخ على آخر تحصيل للعميل — لو التاريخين اتكتبوا
-       معكوسين بنرتّبهم تلقائيًا عشان الفلتر يستجيب على طول. */
-    var fromEl = $('#collectionFrom'), toEl = $('#collectionTo');
-    var fromDate = fromEl ? String(fromEl.value || '') : '';
-    var toDate = toEl ? String(toEl.value || '') : '';
-    if (fromDate && toDate && fromDate > toDate) {
-      var swapTmp = fromDate; fromDate = toDate; toDate = swapTmp;
-      if (fromEl) fromEl.value = fromDate;
-      if (toEl) toEl.value = toDate;
-    }
+    /* الفترة الوحيدة للصفحة (شريط «الفترة»): بتفلتر القائمة على تاريخ آخر
+       تحصيل، وبنفس القيمة بيتحسب التقرير والتصدير. */
+    var range = collectionRange();
+    var fromDate = range.from;
+    var toDate = range.to;
     if (fromDate || toDate) {
       list = list.filter(function (x) {
         var last = waLastPayment(x.c);
@@ -4432,27 +4440,14 @@
     renderCollection(colFilter());
   });
 
-  /* نطاق التاريخ: فلتر على تاريخ آخر تحصيل للعميل.
-     بنسمع input و change معًا لأن أندرويد بيبعت input أول ما يختار التاريخ
-     وسطح المكتب بيبعت change — وكده الفلتر يستجيب فورًا في الحالتين. */
-  function colDateChanged() {
+  /* شريط «الفترة» هو المكان الوحيد للتاريخ في التحصيل: أي تغيير فيه
+     (اختيار تاريخ أو زر هذا الشهر/الشهر الماضي/الكل) بيحدّث القائمة فورًا
+     وبيقفل العميل المفتوح لو خرج من النتائج. */
+  document.addEventListener('nizam:period', function (e) {
+    var d = e && e.detail;
+    if (!d || d.id !== 'collection') return;
     collectionOpen = null;
     renderCollection(colFilter());
-  }
-  ['collectionFrom', 'collectionTo'].forEach(function (id) {
-    var el = $('#' + id);
-    if (!el) return;
-    el.addEventListener('change', colDateChanged);
-    el.addEventListener('input', colDateChanged);
-  });
-  var collectionClearDates = $('#collectionClearDates');
-  if (collectionClearDates) collectionClearDates.addEventListener('click', function () {
-    var f = $('#collectionFrom'), tl = $('#collectionTo');
-    if (f) f.value = '';
-    if (tl) tl.value = '';
-    collectionOpen = null;
-    renderCollection(colFilter());
-    toast('تم مسح فلتر التاريخ');
   });
 
   document.addEventListener('click', function (e) {
