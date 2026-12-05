@@ -321,8 +321,12 @@
           '" data-month-scope="' + esc(scope === 'collection' ? 'collection' : 'profile') +
           '" title="اضغط للتحصيل عن شهر ' + esc(monthLabel(m.key)) + ' بتاريخ اليوم"'
         : '';
+      var pickedNow = (typeof window !== 'undefined' && window.__nizamPickedMonth) || {};
+      var isPicked = pickable && pickedNow[scope === 'collection' ? 'collection' : 'profile'] === m.key &&
+        (scope !== 'collection' || String(pickedNow.collectionIdx) === String(idx));
       return '<' + tag + pickAttrs + ' class="month-card ' + cls + (m.latePaid ? ' is-late-paid' : '') +
-        (pickable ? ' is-pick' : '') + '">' +
+        (pickable ? ' is-pick' : '') + (isPicked ? ' is-selected' : '') +
+        '" aria-pressed="' + (isPicked ? 'true' : 'false') + '">' +
         '<div class="month-card__top"><b>' + esc(monthLabel(m.key)) + '</b><span class="month-card__dot"></span></div>' +
         '<div class="month-card__amount">' + money(m.amount) + '</div>' +
         '<div class="month-card__state">' + stateText + '</div>' +

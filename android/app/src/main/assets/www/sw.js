@@ -1,7 +1,7 @@
 /* ============================================================
    نظام الإدارة المتكامل — Service Worker (عمل بدون إنترنت)
    ============================================================ */
-var CACHE = 'nizam-idara-v49';
+var CACHE = 'nizam-idara-v50';
 
 var SHELL = [
   './',
@@ -17,6 +17,7 @@ var SHELL = [
   './device-activation.js',
   './splash.js',
   './period.js',
+  './help.js',
   './auth-gate-addon.js',
   './manifest.webmanifest',
   './icons/icon-192.png',

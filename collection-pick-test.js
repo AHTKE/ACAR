@@ -98,6 +98,11 @@ const unlock = (t) => {
   ok('شهر أكتوبر موجود للعميل الأول', !!chip);
   t.click(chip);
   await t.wait(120);
+  ok('الشهر المختار في شريط الشهور بيطلع بارز (is-selected)',
+    !!t.$('.mcell.is-selected[data-month-pay="2026-10"]'),
+    t.$('.mcell.is-selected') ? t.$('.mcell.is-selected').getAttribute('data-month-pay') : 'لا يوجد');
+  ok('الشهر المقابل ليه aria-pressed=true', !!t.$('.mcell[data-month-pay="2026-10"]') &&
+    t.$('.mcell[data-month-pay="2026-10"]').getAttribute('aria-pressed') === 'true');
 
   const form = t.$('#mainCollectForm');
   ok('تفاصيل العميل اتفتحت', !!t.$('.collection-detail') && !!form);
@@ -189,6 +194,11 @@ const unlock = (t) => {
   const df = t.$('#mainCollectForm');
   ok('الضغط على شهر مستقبلي جهّز نموذج التحصيل بيه', !!df && df.elements.month.value === '2027-02',
     df ? df.elements.month.value : '—');
+  ok('كارت الشهر المختار بارز في تفاصيل العميل (is-selected)',
+    !!t.$('#collectTbody .month-card.is-selected[data-month-pay="2027-02"]'));
+  ok('كارت شهر واحد بس بارز في نفس الوقت',
+    t.$$('#collectTbody .month-card.is-selected').length === 1,
+    String(t.$$('#collectTbody .month-card.is-selected').length));
   ok('خانة المبلغ لسه فاضية بعد اختيار الشهر', !!df && df.elements.amount.value === '');
   ok('ملاحظة الشهر المختار ظاهرة', (function () {
     const n = df && df.querySelector('[data-pick-month-note]');

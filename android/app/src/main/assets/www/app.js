@@ -1901,6 +1901,7 @@
       c.balance = c.rest;
       if (c.due == null) c.due = d.due;
       saveCustomers(list);
+      markPickedMonth('profile', '');
 
       renderProfile();
       renderHomeStats();
@@ -3771,6 +3772,39 @@
      ============================================================ */
   var collectionOpen = null;   /* فهرس العميل المفتوح حالياً — null يعني لا أحد */
 
+  /* الشهر المختار للتحصيل — بيفضل بارز بلونه عشان تعرف بتسدد عن إيه.
+     scope: collection (صفحة التحصيل) أو profile (ملف العميل). */
+  var pickedMonth = { collection: '', collectionIdx: null, profile: '' };
+  try { window.__nizamPickedMonth = pickedMonth; } catch (e) {}
+
+  /* idx بيميز عميل عن عميل في صفحة التحصيل — عشان ما يتعلّمش نفس الشهر
+     عند كل العملاء، بل الشهر المختار عند العميل المفتوح بس. */
+  function markPickedMonth(scope, key, idx) {
+    scope = scope === 'profile' ? 'profile' : 'collection';
+    if (scope === 'profile') {
+      pickedMonth.profile = key || '';
+    } else {
+      pickedMonth.collection = key || '';
+      pickedMonth.collectionIdx = key ? idx : null;
+    }
+    var nodes = document.querySelectorAll('[data-month-pay]');
+    Array.prototype.forEach.call(nodes, function (el) {
+      var sc = el.getAttribute('data-month-scope') === 'profile' ? 'profile' : 'collection';
+      if (sc !== scope) return;
+      if (scope === 'collection') {
+        var mIdx = el.getAttribute('data-midx');
+        if (String(mIdx) !== String(pickedMonth.collectionIdx)) {
+          el.classList.remove('is-selected');
+          el.setAttribute('aria-pressed', 'false');
+          return;
+        }
+      }
+      var on = !!key && el.getAttribute('data-month-pay') === key;
+      el.classList.toggle('is-selected', on);
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
   function colFilter() {
     var el = $('#collectionSearch');
     return el ? String(el.value || '') : '';
@@ -3976,6 +4010,7 @@
     }
     var err = form.querySelector('.form__error');
     if (err) err.hidden = true;
+    markPickedMonth('collection', '');
     if (c) updateMainCalc(form);
   }
 
@@ -4045,13 +4080,16 @@
       var tip = monthLabel(m.key) + ' — ' + stateText;
       if (m.state !== 'paid') tip += ' · المتبقي ' + money(m.remaining || m.amount || 0);
       var current = plan.current && plan.current.key === m.key;
-      var clsAll = 'mcell ' + cls + (current ? ' is-current' : '');
+      var selected = idx != null && pickedMonth.collection === m.key &&
+        String(pickedMonth.collectionIdx) === String(idx);
+      var clsAll = 'mcell ' + cls + (current ? ' is-current' : '') + (selected ? ' is-selected' : '');
       var label = esc(String(m.key || '').slice(5));
       if (idx == null) {
         return '<span class="' + clsAll + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' + label + '</span>';
       }
       /* كل شهر زرار: ضغطة واحدة تفتح العميل وتجهّز تحصيل الشهر بتاريخ اليوم */
       return '<button type="button" class="' + clsAll + ' is-pick" data-month-pay="' + esc(m.key) + '" data-midx="' + idx +
+        '" aria-pressed="' + (selected ? 'true' : 'false') +
         '" title="' + esc(tip + ' — اضغط للتحصيل عن هذا الشهر') + '" aria-label="' + esc(tip) + '">' + label + '</button>';
     }).join('');
     return '<div class="month-strip">' +
@@ -4229,6 +4267,7 @@
     var form = $('#mainCollectForm');
     if (!c || !form) return;
     resetMainCollectForm(form);
+    markPickedMonth('collection', key, idx);
     if (form.elements.date) form.elements.date.value = todayISO();
     if (form.elements.month) {
       form.elements.month.innerHTML = collectMonthOptionsHTML(c, key);
@@ -4260,6 +4299,7 @@
     var c = getCustomers()[currentIdx];
     var form = $('#collectForm');
     if (!c || !form) return;
+    markPickedMonth('profile', key);
     var panel = $('#collectPanel');
     if (panel && !panel.classList.contains('is-open')) accOpenPanel(panel, true);
     if (form.elements.date) form.elements.date.value = todayISO();
@@ -4376,6 +4416,7 @@
       c.balance = dEdit.rest;
       if (c.due == null) c.due = dEdit.due;
       saveCustomers(list);
+      markPickedMonth('collection', '');
       renderCollection(colFilter());
       renderCollectionSummary();
       renderHomeStats();
@@ -4411,6 +4452,7 @@
       if (!pay.note) pay.note = 'سداد شهور: ' + coveredMonths.map(monthLabel).join('، ');
     }
     saveCustomers(list);
+    markPickedMonth('collection', '');
 
     renderCollection(colFilter());
     renderCollectionSummary();
@@ -4426,6 +4468,17 @@
   }
   document.addEventListener('input', mainCollectRecalc);
   document.addEventListener('change', mainCollectRecalc);
+
+  /* لو المستخدم غيّر «الشهر اللي بتسدد عنه» من الاختيار: الشهر المقابل
+     بيطلع بارز بلونه هو كمان (قائمة التحصيل أو ملف العميل). */
+  document.addEventListener('change', function (e) {
+    var sel = e.target;
+    if (!sel || sel.name !== 'month' || !sel.closest) return;
+    var form = sel.closest('#mainCollectForm, #collectForm');
+    if (!form) return;
+    markPickedMonth(form.id === 'collectForm' ? 'profile' : 'collection', sel.value,
+      form.id === 'collectForm' ? null : Number(form.getAttribute('data-idx')));
+  });
 
   var collectionSearch = $('#collectionSearch');
   if (collectionSearch) {

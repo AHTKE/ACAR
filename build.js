@@ -22,6 +22,7 @@ const FILES = [
   'device-activation.js',
   'splash.js',
   'period.js',
+  'help.js',
   'export.js',
   'importer.js',
   'auth-gate-addon.js',
