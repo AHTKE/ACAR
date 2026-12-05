@@ -71,7 +71,7 @@
     } catch (e) {}
 
     try {
-      var bootLine = document.querySelector('#appBootCover div:nth-of-type(3)');
+      var bootLine = document.getElementById('bootOrgName');
       if (bootLine && name) bootLine.textContent = name;
     } catch (e) {}
 

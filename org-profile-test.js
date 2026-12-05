@@ -22,6 +22,7 @@ const ok = (name, cond, extra) => {
 
 const FIELDS = ['orgName', 'orgTagline', 'orgAddress', 'orgPhone', 'orgPhone2', 'orgEmail', 'orgHours', 'orgFooter'];
 const html = '<!doctype html><html dir="rtl"><head><title>WorkFlow — نظام الإدارة المتكامل</title></head><body>' +
+  '<div id="appBootCover"><div>AMW Code</div><div id="bootOrgName">نظام الإدارة المتكامل</div><div id="bootLoading">جارٍ التحميل…</div></div>' +
   '<div class="brand"><span class="brand__text"><strong>WorkFlow</strong><small>الإصدار 1.0</small></span></div>' +
   FIELDS.map((id) => '<input id="' + id + '" />').join('') +
   '<div id="orgPreview"></div><button id="orgSaveBtn"></button><button id="orgResetBtn"></button>' +
@@ -60,6 +61,8 @@ ok('البراند اتغيّر', d.querySelector('.brand__text strong').textCon
 ok('وصف البراند اتغيّر', d.querySelector('.brand__text small').textContent === 'مقاولات وتشطيبات');
 ok('عنوان الصفحة اتغيّر', /شركة النهضة/.test(d.title), d.title);
 ok('المعاينة فيها العنوان', /المنصورة/.test(d.getElementById('orgPreview').textContent));
+ok('غطاء الإقلاع أخد اسم المؤسسة', d.getElementById('bootOrgName').textContent === 'شركة النهضة للمقاولات', d.getElementById('bootOrgName').textContent);
+ok('سطر «جارٍ التحميل…» ما اتغيّرش', /جارٍ التحميل/.test(d.getElementById('bootLoading').textContent), d.getElementById('bootLoading').textContent);
 
 console.log('\n[3] التوقيع وترويسة التقارير');
 const sign = w.NizamOrg.signature();
