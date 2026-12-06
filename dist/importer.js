@@ -103,7 +103,20 @@
   /* مطابقة العنوان: الأولوية للكلمة الأطول المطابقة.
      مثال: «إجمالي المدفوع» لازم تبقى مدفوع (مش إجمالي)،
      و«Total Amount» لازم تبقى إجمالي (مش دفعة) لأنها أطول من «Amount». */
+  /* كاش لنتيجة مطابقة العناوين — الملفات الكبيرة بتكرر نفس النصوص كتير */
+  var FIELD_HEADER_CACHE = {}, FIELD_HEADER_CACHE_N = 0;
+
   function fieldOfHeader(raw) {
+    var key = raw == null ? '' : String(raw);
+    if (Object.prototype.hasOwnProperty.call(FIELD_HEADER_CACHE, key)) return FIELD_HEADER_CACHE[key];
+    var res = fieldOfHeaderCompute(key);
+    if (FIELD_HEADER_CACHE_N > 4000) { FIELD_HEADER_CACHE = {}; FIELD_HEADER_CACHE_N = 0; }
+    FIELD_HEADER_CACHE[key] = res;
+    FIELD_HEADER_CACHE_N++;
+    return res;
+  }
+
+  function fieldOfHeaderCompute(raw) {
     var n = norm(raw);
     if (!n) return '';
     var i, k, j, m;
@@ -192,7 +205,8 @@
     var hf = {};
     hs.forEach(function (h) { var f = fieldOfHeader(h); if (f) hf[f] = true; });
     if (hf.share || hf.capital || hf.withdrawals) add('partners', 5, 'أعمدة حصص/رأس مال/مسحوبات');
-    if (hf.incoming || hf.job) add('suppliers', 5, 'أعمدة مشتريات/توريد');
+    /* «المهنة/الوظيفة» موجودة عند العملاء كمان — مش دليل موردين. */
+    if (hf.incoming) add('suppliers', 5, 'أعمدة مشتريات/توريد');
 
     var entity = 'customers', best = scores.customers;
     ['suppliers', 'partners'].forEach(function (e) {
@@ -548,6 +562,58 @@
     return n > 0 ? n - 1 : -1;
   }
 
+  /* رفع/تعبئة الخلية اللي اتدمجت مع غيرها: القيمة في أول خلية بس،
+     وباقي نطاق الدمج فاضي — بنعمّمها على النطاق كله قبل التحليل. */
+  function refParts(ref) {
+    var m = String(ref || '').match(/^\$?([A-Za-z]+)\$?(\d+)$/);
+    if (!m) return null;
+    return { c: colFromRef(m[1]), r: parseInt(m[2], 10) };
+  }
+
+  function parseMerges(sheetXml) {
+    var out = [];
+    var re = /<mergeCell\b[^>]*?ref\s*=\s*["']([^"']+)["']/g;
+    var m;
+    while ((m = re.exec(String(sheetXml || '')))) {
+      var parts = m[1].split(':');
+      if (parts.length !== 2) continue;
+      var a = refParts(parts[0]), b = refParts(parts[1]);
+      if (!a || !b) continue;
+      out.push({
+        r1: Math.min(a.r, b.r), c1: Math.min(a.c, b.c),
+        r2: Math.max(a.r, b.r), c2: Math.max(a.c, b.c)
+      });
+    }
+    return out;
+  }
+
+  function applyMergedCells(rows, rowNums, sheetXml) {
+    var merges = parseMerges(sheetXml);
+    if (!merges.length || !rows || !rows.length) return rows;
+    var byNum = {};
+    for (var i = 0; i < rows.length; i++) {
+      var rn = rowNums && rowNums[i] != null ? Number(rowNums[i]) : i + 1;
+      if (!(rn > 0) || byNum[rn] != null) continue;
+      byNum[rn] = i;
+    }
+    merges.forEach(function (m) {
+      var r1 = byNum[m.r1];
+      if (r1 == null) return;
+      var src = rows[r1] || [];
+      var raw = src[m.c1];
+      if (raw == null || String(raw).trim() === '') return;
+      for (var rn2 = m.r1; rn2 <= m.r2; rn2++) {
+        var ri = byNum[rn2];
+        if (ri == null) continue; /* صف غير موجود في المصفوفة (فاضي تماما) */
+        var row = rows[ri];
+        for (var c = m.c1; c <= m.c2; c++) {
+          if (row[c] == null || String(row[c]).trim() === '') row[c] = raw;
+        }
+      }
+    });
+    return rows;
+  }
+
   async function parseXlsx(buffer) {
     var files = readZip(buffer);
     if (!files['xl/workbook.xml']) throw new Error('الملف ليس بصيغة xlsx — لو قديم جداً احفظه بصيغة xlsx أو CSV');
@@ -607,6 +673,8 @@
       var sp = sheetPaths[si];
       var sheetXml = await inflateRaw(files[sp.path].data, files[sp.path].method);
       var rows = [];
+      var rowNums = [];
+      var rowSeen = 0;
       var reRow = /<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g, mRow;
       while ((mRow = reRow.exec(sheetXml))) {
         var rowInner = mRow[2] || '';
@@ -641,9 +709,14 @@
         }
         var arr = [];
         for (var ci = 0; ci < cells.length; ci++) arr.push(cells[ci] == null ? '' : cells[ci]);
-        if (arr.some(function (v) { return v !== ''; })) rows.push(arr);
-        else if (rowIdx > 0 && rows.length) rows.push([]);
+        if (arr.some(function (v) { return v !== ''; })) { rows.push(arr); rowNums.push(rowIdx > 0 ? rowIdx : rows.length); }
+        else if (rowIdx > 0 && rows.length) { rows.push([]); rowNums.push(rowIdx); }
+        rowSeen++;
+        /* دفعات: كل 600 صف بنرجع للواجهة عشان ما تتجمدش في الملفات الكبيرة */
+        if (rowSeen % 600 === 0) await yieldToUi();
       }
+      /* الخلايا المدمجة: القيمة متخزّنة في أول خلية بس — بنعمّمها قبل التحليل */
+      applyMergedCells(rows, rowNums, sheetXml);
       /* نشيل الصفوف الفاضية الزيادة في الآخر */
       while (rows.length && !rows[rows.length - 1].length) rows.pop();
       if (rows.length) tables.push({ name: sp.name, rows: rows });
@@ -873,8 +946,49 @@
     s = s.replace(NAME_PREFIX, '');
     return s.trim();
   }
+  /* ============================================================
+     محرّك الفهم والتوزيع
+     ------------------------------------------------------------
+     كل ملف بيعدّي على 4 مراحل قبل أي حفظ:
+       1) استخراج: كل الأوراق + تحميل الخلايا المدمجة على نطاقها + PDF بكل صفحاته.
+       2) تصنيف: كل سطر يتصنّف (بيانات / عناوين / قسم / إجمالي / ملاحظة / فاضي)
+          والورقة الواحدة بتتقسّم لكتل (أقسام) كل كتلة ليها نوعها وأعمدتها.
+       3) تحقق: السطر اللي مالوش اسم أو مبلغ مش بيتمسح — بيروح «قائمة مراجعة».
+       4) تقرير: عدد المقروء / الموزّع على كل قسم / المستبعد وسببه / المراجعة.
+     ============================================================ */
 
-  var FOOTER_WORDS = ['اجمالي', 'المجموع', 'مجموع', 'كشف', 'تقرير', 'صفحه', 'page', 'فاتوره', 'الفتريه', 'total', 'sum'];
+  var FOOTER_WORDS = ['اجمالي', 'اجمالى', 'الاجمالي', 'الاجمالى', 'المجموع', 'مجموع', 'كشف', 'تقرير', 'صفحه', 'page', 'فاتوره', 'الفتريه', 'total', 'sum', 'subtotal', 'grand'];
+
+  /* صفوف الإجماليات والتجميع — أكبر سبب لسجلات وهمية مكررة في الملفات القديمة */
+  var TOTAL_WORDS = ['اجمالي', 'اجمالى', 'الاجمالي', 'الاجمالى', 'المجموع', 'مجموع', 'النهائي', 'النهائيه', 'الكلي', 'كلي', 'total', 'grand total', 'sub total', 'subtotal', 'sum', 'balance'];
+
+  /* سطور عناوين/طباعة/تواريخ التقرير — مش بيانات ولا سجلات */
+  var META_WORDS = ['صفحه', 'page', 'تاريخ الطباعه', 'printed', 'print date', 'كشف حساب', 'تقرير', 'report', 'ملاحظه', 'ملاحظات', 'note', 'notes', 'فتره'];
+
+  function filledCells(row) {
+    var out = [];
+    (row || []).forEach(function (v) {
+      var s = String(v == null ? '' : v).trim();
+      if (s) out.push(s);
+    });
+    return out;
+  }
+
+  function totalRowScore(text) {
+    var n = norm(text);
+    if (!n) return 0;
+    var padded = ' ' + n + ' ';
+    var score = 0;
+    for (var i = 0; i < TOTAL_WORDS.length; i++) {
+      var w = norm(TOTAL_WORDS[i]);
+      if (!w) continue;
+      if (n === w) return 3;
+      if (n.indexOf(w) === 0) score = Math.max(score, 2);
+      else if (padded.indexOf(' ' + w + ' ') > -1) score = Math.max(score, 1);
+    }
+    return score;
+  }
+
   function isFooterRow(name) {
     var n = norm(name);
     if (!n) return true;
@@ -885,6 +999,46 @@
     if (/اجمالي|مجموع|total|grand/.test(n)) return true;
     /* صف فيه أرقام بس (ترقيم صفوف أو إجمالي) مش اسم عميل */
     return !/[a-z\u0600-\u06FF]/.test(n);
+  }
+
+  function entityScoreMap(text) {
+    var s = { customers: 0, suppliers: 0, partners: 0 };
+    Object.keys(s).forEach(function (e) { s[e] = entityWordHits(text, ENTITY_WORDS[e]); });
+    return s;
+  }
+
+  /* تصنيف سطر واحد قبل أي تفسير للأعمدة */
+  function classifyRow(row, ctx) {
+    ctx = ctx || {};
+    var filled = filledCells(row);
+    if (!filled.length) return { kind: 'blank', reason: 'صف فاضي' };
+    var uniq = {};
+    filled.forEach(function (s) { uniq[norm(s)] = true; });
+    var single = Object.keys(uniq).length === 1;
+    var headerKey = ctx.headerKey || '';
+    if (headerKey && row.map(norm).join('|') === headerKey) return { kind: 'header', reason: 'صف عناوين مكرر' };
+
+    if (single) {
+      var text = filled[0];
+      if (totalRowScore(text) >= 2) return { kind: 'total', text: text, reason: 'سطر إجمالي/تجميع' };
+      var scores = entityScoreMap(text);
+      var best = '', bs = 0;
+      ['suppliers', 'partners', 'customers'].forEach(function (e) {
+        if (scores[e] > bs) { best = e; bs = scores[e]; }
+      });
+      if (bs > 0) return { kind: 'section', entity: best, text: text, reason: 'عنوان قسم' };
+      var n = norm(text);
+      var looksMeta = /[:：]/.test(text) || n.length > 70 ||
+        META_WORDS.some(function (w) { var nw = norm(w); return nw && n.indexOf(nw) === 0; }) ||
+        /^[\d\s\/\.\,\-]+$/.test(text);
+      if (looksMeta) return { kind: 'meta', text: text, reason: 'سطر عنوان أو ملاحظة' };
+      return { kind: 'data' };
+    }
+
+    /* صف فيه عمود وصف + أرقام: لو أول خلية نصية إجمالي يبقى صف تجميع */
+    var firstText = filled.filter(function (s) { return /[a-zA-Z\u0600-\u06FF]/.test(s); })[0] || '';
+    if (firstText && totalRowScore(firstText) >= 2) return { kind: 'total', text: firstText, reason: 'سطر إجمالي/تجميع' };
+    return { kind: 'data' };
   }
 
   /* ---------- بصمة العمود: نوع البيانات اللي جواه ---------- */
@@ -1022,202 +1176,581 @@
     return v == null ? '' : String(v).trim();
   }
 
-  function analyze(rows, opts) {
-    opts = opts || {};
-    var table = Array.isArray(rows) ? rows : [];
-    var headerRow = opts.headerRow != null ? Number(opts.headerRow) : detectHeaderRow(table);
-    if (!(headerRow >= 0)) headerRow = -1;
-    var headerless = headerRow < 0;
-
-    var headers = headerless ? [] : (table[headerRow] || []).map(function (h) { return String(h == null ? '' : h).trim(); });
-    var width = headers.length;
-    table.forEach(function (r) { if (r && r.length > width) width = r.length; });
-    if (!width) width = 0;
-    while (headers.length < width) headers.push('');
-    if (headerless) {
-      for (var hi = 0; hi < width; hi++) if (!headers[hi]) headers[hi] = 'عمود ' + (hi + 1);
+  /* صف العناوين ممكن يكون تحت عنوان أو تاريخ تقرير أو سطر فاضي.
+     بنرجّع -1 لما مفيش صف عناوين مقنع، وقتها نعتمد على نوع البيانات. */
+  function detectHeaderRow(rows) {
+    var limit = Math.min(rows.length, 20);
+    var best = { index: -1, score: 0, matched: 0 };
+    for (var i = 0; i < limit; i++) {
+      var r = rows[i] || [];
+      if (!r.length) continue;
+      var matched = 0, textCells = 0, numericCells = 0, filled = 0;
+      for (var c = 0; c < r.length; c++) {
+        var v = String(r[c] == null ? '' : r[c]).trim();
+        if (!v) continue;
+        filled++;
+        if (fieldOfHeader(v)) matched++;
+        if (/^-?\d+([.,]\d+)?$/.test(latinDigits(v))) numericCells++;
+        else textCells++;
+      }
+      if (!filled) continue;
+      /* حالة الملفات القديمة: عمود واحد بعنوان معروف (زي «الاسم») وباقي
+         خلايا الصف أرقام بس (تليفون/مبلغ) — ده لسه صف عناوين، مش بيانات. */
+      var knownPlusNumbers = matched >= 1 && numericCells >= 1 && matched + numericCells === filled;
+      var score = matched * 3 + (textCells / filled >= 0.7 ? 1 : 0) + (knownPlusNumbers ? 2 : 0);
+      if (score > best.score) best = { index: i, score: score, matched: matched };
+      if (matched >= 3 || (knownPlusNumbers && matched >= 2)) break;
     }
+    if (best.matched >= 2) return best.index;
+    if (best.matched === 1 && best.score >= 4) return best.index;
+    return -1;
+  }
 
-    /* نوع الطرف: من opts.entity لو المستخدم اختار، وإلا من الورقة/العنوان/الأعمدة */
-    var entityInfo = detectEntity(table, headerRow, headers, opts.sheetName);
-    var entity = opts.entity || entityInfo.entity;
-    if (opts.entity) entityInfo = { entity: entity, confidence: 1, scores: {}, signals: [] };
-
-    var mapping, confidence = {}, warnings = [];
-    if (opts.mapping) {
-      mapping = {};
-      Object.keys(opts.mapping).forEach(function (k) {
-        var v = opts.mapping[k];
-        mapping[k] = (v === '' || v == null) ? null : Number(v);
-      });
-      Object.keys(mapping).forEach(function (k) { if (mapping[k] != null && mapping[k] >= 0) confidence[k] = 1; });
-    } else {
-      var inferred = inferFromContent(table, headerRow, width, autoMapping(headers));
-      mapping = inferred.mapping;
-      confidence = inferred.confidence;
-      warnings = inferred.warnings;
-    }
-
-    /* ثقة كل عمود: عنوانه بيقول كده = مؤكد، غير كده = اتعرّف من نوع البيانات */
-    var confOut = {};
-    Object.keys(mapping).forEach(function (k) {
-      var v = mapping[k];
-      if (v == null || v < 0) return;
-      var fromHeader = !headerless && fieldOfHeader(headers[v] || '') === k;
-      confOut[k] = fromHeader ? 1 : (confidence[k] != null ? confidence[k] : 0.6);
+  function autoMapping(headers) {
+    var map = {};
+    headers.forEach(function (h, i) {
+      var f = fieldOfHeader(h);
+      if (f && map[f] == null) map[f] = i;
     });
-    confidence = confOut;
-    if (opts.mapping) {
-      var approxFields = Object.keys(confOut).filter(function (k) { return confOut[k] < 0.75; });
-      if (approxFields.length) {
-        warnings.push('أعمدة اتعرّفت من نوع البيانات مش من عنوانها (' +
-          approxFields.map(function (k) { return FIELD_LABELS[k] || k; }).join('، ') +
-          ') — عليهم علامة «تقريبي»، راجعهم قبل الحفظ.');
-      }
+    return map;
+  }
+
+  /* صف عناوين جوه الملف (مش الأول): لازم عمودين معروفين على الأقل،
+     عشان صف بيانات فيه «اسم» + رقم مايتفسّرش كعنوان. */
+  function rowHeaderInfo(row) {
+    var filled = filledCells(row);
+    var matched = 0, numericCells = 0, textCells = 0;
+    filled.forEach(function (v) {
+      var lat = latinDigits(v);
+      if (/^-?\d+([.,]\d+)?$/.test(lat)) { numericCells++; return; }
+      textCells++;
+      /* العناوين قصيرة ومن غير أرقام — قيم البيانات ما بندوّرش عليها كلها
+         عشان الملفات الكبيرة تتحلل بسرعة */
+      if (v.length <= 40 && !/\d/.test(lat) && fieldOfHeader(v)) matched++;
+    });
+    if (!filled.length) return { matched: 0, candidate: false };
+    var n = filled.length;
+    var knownPlusNumbers = matched >= 1 && numericCells >= 1 && matched + numericCells === n;
+    return {
+      matched: matched,
+      filled: n,
+      candidate: matched >= 2 || (knownPlusNumbers && matched >= 2 && textCells === 0)
+    };
+  }
+
+  /* ---------- تقطيع الورقة لكتل: كل قسم/جدول جوه نفس الورقة بيتقرأ لوحده ----------
+     ملفات كتير بتحط «قائمة العملاء» ثم جدول، وتحته «قائمة الموردين» ثم جدول.
+     التقطيع بيخلّي كل مجموعة تروح لقسمها الصح بدل ما كلهم يقعوا على قسم واحد. */
+  function segmentBlocks(table, opts) {
+    opts = opts || {};
+    var sheetName = opts.sheetName || '';
+    var probeHeader = opts.headerRow != null ? opts.headerRow : detectHeaderRow(table);
+    var probeHeaders = opts.headers || [];
+    if (!probeHeaders.length && probeHeader >= 0) {
+      probeHeaders = (table[probeHeader] || []).map(function (x) { return String(x == null ? '' : x).trim(); });
+    }
+    var baseEntity = opts.entity || detectEntity(table, probeHeader, probeHeaders, sheetName).entity;
+    var blocks = [];
+    var cur = null;
+
+    function headersAt(idx) {
+      var h = idx >= 0 ? (table[idx] || []) : [];
+      var out = [];
+      for (var i = 0; i < h.length; i++) out.push(String(h[i] == null ? '' : h[i]).trim());
+      return out;
+    }
+    function open(headerRow, headers, entity, title, start) {
+      cur = {
+        headerRow: headerRow,
+        headers: headers || [],
+        key: headerRow >= 0 ? (headers || []).map(norm).join('|') : '',
+        entity: entity || baseEntity,
+        title: title || '',
+        start: start,
+        end: table.length,
+        confidence: 1,
+        signals: []
+      };
+      blocks.push(cur);
     }
 
-    var hasDate = mapping.date != null && mapping.date >= 0;
-    var hasAmount = (mapping.amount != null && mapping.amount >= 0) || (mapping.paid != null && mapping.paid >= 0);
-    var hasProfile = (mapping.total != null && mapping.total >= 0) ||
-      (mapping.monthly != null && mapping.monthly >= 0) || (mapping.down != null && mapping.down >= 0);
-    var mode = opts.mode || ((hasDate && hasAmount && !hasProfile) ? 'payments' : 'customers');
-    /* الموردون والشركاء ليهم مسار واحد — مفيش «وضع دفعات» لهم */
-    if (entity !== 'customers') mode = 'customers';
-    /* في ملف بيانات العملاء عمود «المدفوع» معناه إجمالي المدفوع من العميل،
-       وفي ملف الدفعات معناه مبلغ الدفعة. نطبّع الربط حسب الوضع. */
-    if (mode === 'customers' && mapping.amount != null && mapping.amount >= 0) {
-      if (mapping.paid == null || mapping.paid < 0) mapping.paid = mapping.amount;
-      mapping.amount = null;
-    }
+    var h0 = probeHeader != null ? Number(probeHeader) : detectHeaderRow(table);
+    if (!(h0 >= 0)) h0 = -1;
+    open(h0, h0 >= 0 ? headersAt(h0) : [], baseEntity, '', h0 >= 0 ? h0 + 1 : 0);
 
-    var records = [];
-    var skipped = 0;
-    var done = {};
-    var headerKey = headerless ? '' : headers.map(norm).join('|');
-    var prevName = '';
-    var prevRow = -99;
-    var firstData = headerless ? 0 : headerRow + 1;
-    for (var i = firstData; i < table.length; i++) {
+    for (var i = cur.start; i < table.length; i++) {
       var row = table[i] || [];
-      /* صف عناوين متكرر جوه نفس الملف (بيحصل كتير في PDF وملفات الويندوز) */
-      if (headerKey && row.map(norm).join('|') === headerKey) { skipped++; continue; }
-      var name = cleanName(cell(row, mapping.name));
+      var cls = classifyRow(row, { headerKey: cur.key });
+      if (cls.kind === 'blank' || cls.kind === 'total' || cls.kind === 'meta') continue;
+      if (cls.kind === 'header') continue;
+
+      if (cls.kind === 'section') {
+        cur.end = i;
+        var nextEntity = cls.entity || cur.entity;
+        open(cur.headerRow, cur.headers, nextEntity, cls.text, i + 1);
+        cur.confidence = 0.9;
+        cur.signals = ['عنوان القسم داخل الورقة'];
+        continue;
+      }
+
+      var hi = rowHeaderInfo(row);
+      if (hi.candidate) {
+        var hdrs = headersAt(i);
+        var key = hdrs.map(norm).join('|');
+        if (key === cur.key) continue; /* نفس العناوين مكررة — تتخطى */
+        cur.end = i;
+        var ent = detectEntity(table.slice(0, i + 1), i, hdrs, sheetName);
+        open(i, hdrs, ent.entity, '', i + 1);
+        cur.confidence = ent.confidence;
+        cur.signals = ent.signals || [];
+      }
+    }
+    return blocks;
+  }
+
+  function blockWidth(table, block) {
+    var w = (block.headers || []).length;
+    var end = Math.min(table.length, block.end == null ? table.length : block.end);
+    for (var i = Math.max(0, block.headerRow); i < end; i++) {
+      var r = table[i] || [];
+      if (r.length > w) w = r.length;
+    }
+    return w;
+  }
+
+  /* حقول معناها «السطر ده استكمال لنفس الطرف اللي فوقه» (خلية اسم مدمجة) */
+  var ROW_DATA_FIELDS = ['total', 'monthly', 'down', 'paid', 'rest', 'amount', 'date', 'incoming', 'capital', 'withdrawals', 'share'];
+
+  /* ---------- بناء السجلات لكتلة واحدة ---------- */
+  function buildRecords(ctx) {
+    var table = ctx.table;
+    var block = ctx.block;
+    var mapping = ctx.mapping || {};
+    var entity = ctx.entity;
+    var mode = ctx.mode;
+    var headers = block.headers || [];
+    var headerRow = block.headerRow;
+    var headerless = headerRow < 0;
+    var headerKey = headerRow >= 0 ? headers.map(norm).join('|') : '';
+    var start = Math.max(0, block.start != null ? block.start : (headerless ? 0 : headerRow + 1));
+    var end = Math.min(table.length, block.end != null ? block.end : table.length);
+    var records = [], review = [], excluded = {}, scanned = 0;
+    var done = {};
+    var prevName = '';
+    var prevPhone = '';
+    var prevRow = -99;
+
+    function addEx(reason) { excluded[reason] = (excluded[reason] || 0) + 1; }
+    function addReview(rowNo, reason, row, rec) {
+      if (review.length >= 300) return;
+      var parts = [];
+      (row || []).forEach(function (v) {
+        var s = String(v == null ? '' : v).trim();
+        if (s) parts.push(s);
+      });
+      review.push({
+        row: rowNo,
+        reason: reason,
+        raw: parts.slice(0, 6).join(' | '),
+        entity: entity,
+        record: rec || null,
+        included: !!rec && records.indexOf(rec) > -1
+      });
+    }
+
+    for (var i = start; i < end; i++) {
+      var row = table[i] || [];
+      var cls = classifyRow(row, { headerKey: headerKey });
+      if (cls.kind === 'blank') continue;
+      scanned++;
+      if (cls.kind === 'header') { addEx('صف عناوين مكرر'); continue; }
+      if (cls.kind === 'total') { addEx('صف إجمالي/تجميع'); continue; }
+      if (cls.kind === 'section') { addEx('سطر عنوان قسم'); continue; }
+      if (cls.kind === 'meta') { addEx('سطر عنوان أو ملاحظة'); continue; }
+
+      /* صف عناوين بشكل تانى جوه نفس الجدول (ملفات مدموجة و PDF) */
+      if (rowHeaderInfo(row).matched >= 2) { addEx('صف عناوين مكرر'); continue; }
+
+      var rawName = cell(row, mapping.name);
+      /* صف الإجمالي/التذييل بيتعرف من خلية الاسم نفسها قبل أي تعميم */
+      if (rawName && isFooterRow(rawName)) {
+        addEx('صف إجمالي/تذييل');
+        continue;
+      }
+      var name = cleanName(rawName);
+      var ownPhone = phoneValue(cell(row, mapping.phone));
       if (!name && prevName && i === prevRow + 1 && mapping.name != null) {
-        /* خلية الاسم مدمجة في Excel — الاسم بيتكرر بصريًا مرة واحدة بس */
-        var hasData = ['phone', 'phone2', 'total', 'monthly', 'down', 'paid', 'rest', 'amount', 'date'].some(function (f) {
-          return mapping[f] != null && cell(row, mapping[f]) !== '';
+        /* خلية الاسم مدمجة في Excel — الاسم بيتكرر بصريًا مرة واحدة بس.
+           الشرط: مايكونش معاه رقم مختلف عن اللي فوقه، وإلا يبقى طرف تاني
+           من غير اسم ويروح «قائمة مراجعة» مش يتنسب للطرف الغلط. */
+        var sameParty = !(ownPhone && prevPhone && ownPhone !== prevPhone);
+        var hasData = ROW_DATA_FIELDS.some(function (f) {
+          return mapping[f] != null && mapping[f] >= 0 && cell(row, mapping[f]) !== '';
         });
-        if (hasData) name = prevName;
+        if (sameParty && hasData) name = prevName;
       }
-      if (!name || (mapping.name != null && isFooterRow(name))) { skipped++; continue; }
-      var rec;
-      if (entity === 'suppliers') {
-        var supTotal = toNumber(cell(row, mapping.incoming != null && mapping.incoming >= 0 ? mapping.incoming : mapping.total));
-        var supPaid = toNumber(cell(row, mapping.paid));
-        var supRest = toNumber(cell(row, mapping.rest));
-        if (!(supTotal > 0) && (supPaid > 0 || supRest > 0)) supTotal = supPaid + supRest;
-        if (!(supRest > 0) && supTotal > 0) supRest = Math.max(supTotal - supPaid, 0);
-        if (!(supPaid > 0) && supTotal > 0 && supRest > 0) supPaid = Math.max(supTotal - supRest, 0);
-        rec = {
-          name: name,
-          phone: phoneValue(cell(row, mapping.phone)),
-          phone2: phoneValue(cell(row, mapping.phone2)),
-          address: cell(row, mapping.address),
-          job: cell(row, mapping.job),
-          total: supTotal,
-          paid: supPaid,
-          rest: supRest,
-          date: toISODate(cell(row, mapping.date)),
-          note: cell(row, mapping.note)
-        };
-      } else if (entity === 'partners') {
-        var pShare = toNumber(cell(row, mapping.share));
-        if (!(pShare > 0) || pShare > 100) pShare = 0;
-        rec = {
-          name: name,
-          phone: phoneValue(cell(row, mapping.phone)),
-          role: cell(row, mapping.role),
-          share: pShare,
-          capital: toNumber(cell(row, mapping.capital != null && mapping.capital >= 0 ? mapping.capital : mapping.total)),
-          withdrawals: toNumber(cell(row, mapping.withdrawals != null && mapping.withdrawals >= 0 ? mapping.withdrawals : mapping.paid)),
-          date: toISODate(cell(row, mapping.date)),
-          note: cell(row, mapping.note)
-        };
-      } else if (mode === 'payments') {
-        var amt = toNumber(cell(row, mapping.amount != null ? mapping.amount : mapping.paid));
-        var dt = toISODate(cell(row, mapping.date));
-        if (!(amt > 0)) { skipped++; continue; }
-        rec = {
-          name: name,
-          phone: phoneValue(cell(row, mapping.phone)),
-          date: dt || '',
-          amount: amt,
-          note: cell(row, mapping.note)
-        };
-      } else {
-        rec = {
-          name: name,
-          phone: phoneValue(cell(row, mapping.phone)),
-          phone2: phoneValue(cell(row, mapping.phone2)),
-          nationalId: latinDigits(cell(row, mapping.nationalId)).replace(/\D/g, ''),
-          address: cell(row, mapping.address),
-          total: toNumber(cell(row, mapping.total)),
-          down: toNumber(cell(row, mapping.down)),
-          monthly: toNumber(cell(row, mapping.monthly)),
-          duration: toNumber(cell(row, mapping.duration)),
-          dueDay: Math.min(31, Math.max(0, Math.round(toNumber(cell(row, mapping.dueDay))))),
-          startDate: toISODate(cell(row, mapping.startDate)),
-          status: cell(row, mapping.status),
-          paid: toNumber(cell(row, mapping.paid)),
-          rest: toNumber(cell(row, mapping.rest)),
-          note: cell(row, mapping.note)
-        };
-        if (!rec.total && !rec.monthly && !rec.down && !rec.paid && !rec.duration) rec.total = 0;
+      if (!name) {
+        /* Zero data loss: السطر مش بيتمسح — بيروح «قائمة مراجعة» بسبب واضح،
+           ولو فيه بيانات كفاية بيبقى قابل للإضافة من الشاشة. */
+        addEx('سطر بدون اسم');
+        if (mapping.name != null) {
+          var fallback = buildRecord(row, mapping, entity, mode, 'مراجعة: سطر بدون اسم');
+          addReview(i + 1, 'سطر بدون اسم — فيه بيانات لكن مفيش اسم، استكمله أو أضفه يدويًا', row, fallback && hasAnyValue(fallback) ? fallback : null);
+        }
+        continue;
       }
-      var dedupe = entity + '|' + mode + '|' + norm(name) + '|' + (rec.date || '') + '|' + (rec.amount || rec.total || rec.capital || 0);
-      if (done[dedupe]) { skipped++; continue; }
+
+      var rec = buildRecord(row, mapping, entity, mode, '');
+      /* الاسم ممكن يكون جاي من خلية مدمجة فوق — نستخدم الاسم المعتمد */
+      rec.name = name;
+      if (mode === 'payments' && entity === 'customers') {
+        var amt = Number(rec.amount || 0);
+        if (!(amt > 0)) {
+          addEx('دفعة بدون مبلغ');
+          addReview(i + 1, 'صف دفعة مفيهوش مبلغ صالح', row, null);
+          continue;
+        }
+      }
+      if (mode === 'customers' && entity === 'customers' &&
+        !rec.total && !rec.monthly && !rec.down && !rec.paid && !rec.duration) {
+        rec.needsReview = 'مفيش أي مبلغ في السطر';
+        rec.reviewReason = 'الاسم موجود بس مفيش أي مبلغ — اتضاف بقيمة صفر، راجعه';
+      }
+      if (entity === 'partners' && !rec.share && !rec.capital && !rec.withdrawals) {
+        rec.needsReview = 'مفيش حصة أو رأس مال أو مسحوبات';
+        rec.reviewReason = 'شريك بدون حصة/رأس مال/مسحوبات — راجع بياناته';
+      }
+
+      var dedupe = entity + '|' + mode + '|' + norm(name) + '|' + (rec.date || '') + '|' +
+        (rec.amount || rec.total || rec.capital || 0) + '|' + (rec.phone || '');
+      if (done[dedupe]) { addEx('سجل مكرر'); continue; }
       done[dedupe] = true;
       prevName = name;
+      prevPhone = rec.phone || '';
       prevRow = i;
       records.push(rec);
+      if (rec.reviewReason && review.length < 300) {
+        review.push({ row: i + 1, reason: rec.reviewReason, raw: name, entity: entity, record: rec, included: true });
+      }
     }
 
-    if (mapping.name == null) {
-      warnings.push('مفيش عمود «اسم ' + (entity === 'suppliers' ? 'المورد' : entity === 'partners' ? 'الشريك' : 'العميل') +
-        '» اتعرّف عليه — اختاره بنفسك من قائمة الأعمدة تحت.');
+    return {
+      records: records,
+      review: review,
+      excluded: excluded,
+      scanned: scanned,
+      headerless: headerless,
+      headerKey: headerKey
+    };
+  }
+
+  function hasAnyValue(rec) {
+    if (!rec) return false;
+    return Object.keys(rec).some(function (k) {
+      var v = rec[k];
+      if (k === 'name') return false;
+      return typeof v === 'number' ? v > 0 : !!String(v || '').trim();
+    });
+  }
+
+  /* تحويل سطر واحد لسجل بالشكل اللي القسم محتاجه */
+  function buildRecord(row, mapping, entity, mode, notePrefix) {
+    var note = cell(row, mapping.note);
+    if (notePrefix) note = note ? notePrefix + ' — ' + note : notePrefix;
+
+    if (entity === 'suppliers') {
+      var supTotal = toNumber(cell(row, mapping.incoming != null && mapping.incoming >= 0 ? mapping.incoming : mapping.total));
+      var supPaid = toNumber(cell(row, mapping.paid));
+      var supRest = toNumber(cell(row, mapping.rest));
+      if (!(supTotal > 0) && (supPaid > 0 || supRest > 0)) supTotal = supPaid + supRest;
+      if (!(supRest > 0) && supTotal > 0) supRest = Math.max(supTotal - supPaid, 0);
+      if (!(supPaid > 0) && supTotal > 0 && supRest > 0) supPaid = Math.max(supTotal - supRest, 0);
+      return {
+        name: cleanName(cell(row, mapping.name)),
+        phone: phoneValue(cell(row, mapping.phone)),
+        phone2: phoneValue(cell(row, mapping.phone2)),
+        address: cell(row, mapping.address),
+        job: cell(row, mapping.job),
+        total: supTotal,
+        paid: supPaid,
+        rest: supRest,
+        date: toISODate(cell(row, mapping.date)),
+        note: note
+      };
     }
-    if (mode === 'customers' && (mapping.phone == null || mapping.phone < 0)) {
-      warnings.push('مفيش عمود رقم هاتف — العملاء هيتضافوا بأسمائهم بس، وممكن يتكرروا لو الاسم مكتوب بصيغتين.');
+
+    if (entity === 'partners') {
+      var pShare = toNumber(cell(row, mapping.share));
+      if (!(pShare > 0) || pShare > 100) pShare = 0;
+      return {
+        name: cleanName(cell(row, mapping.name)),
+        phone: phoneValue(cell(row, mapping.phone)),
+        role: cell(row, mapping.role),
+        share: pShare,
+        capital: toNumber(cell(row, mapping.capital != null && mapping.capital >= 0 ? mapping.capital : mapping.total)),
+        withdrawals: toNumber(cell(row, mapping.withdrawals != null && mapping.withdrawals >= 0 ? mapping.withdrawals : mapping.paid)),
+        date: toISODate(cell(row, mapping.date)),
+        note: note
+      };
     }
-    if (!records.length) {
-      warnings.push(headerless
+
+    if (mode === 'payments') {
+      return {
+        name: cleanName(cell(row, mapping.name)),
+        phone: phoneValue(cell(row, mapping.phone)),
+        date: toISODate(cell(row, mapping.date)),
+        amount: toNumber(cell(row, mapping.amount != null && mapping.amount >= 0 ? mapping.amount : mapping.paid)),
+        note: note
+      };
+    }
+
+    var rec = {
+      name: cleanName(cell(row, mapping.name)),
+      phone: phoneValue(cell(row, mapping.phone)),
+      phone2: phoneValue(cell(row, mapping.phone2)),
+      nationalId: latinDigits(cell(row, mapping.nationalId)).replace(/\D/g, ''),
+      address: cell(row, mapping.address),
+      total: toNumber(cell(row, mapping.total)),
+      down: toNumber(cell(row, mapping.down)),
+      monthly: toNumber(cell(row, mapping.monthly)),
+      duration: toNumber(cell(row, mapping.duration)),
+      dueDay: Math.min(31, Math.max(0, Math.round(toNumber(cell(row, mapping.dueDay))))),
+      startDate: toISODate(cell(row, mapping.startDate)),
+      status: cell(row, mapping.status),
+      paid: toNumber(cell(row, mapping.paid)),
+      rest: toNumber(cell(row, mapping.rest)),
+      note: note
+    };
+    return rec;
+  }
+
+  /* ---------- تحليل ورقة واحدة: كل الكتل + التقرير ---------- */
+  function analyzeTable(rows, opts) {
+    opts = opts || {};
+    var src = Array.isArray(rows) ? rows : [];
+    /* تسامح: أي صف جاي مش مصفوفة (نص خام) بيتعامل كخلية واحدة */
+    var table = src.map(function (r) {
+      if (Array.isArray(r)) return r;
+      if (r == null) return [];
+      return [String(r)];
+    });
+    var wanted = opts.headerRow != null ? Number(opts.headerRow) : null;
+    var h0 = wanted != null ? wanted : detectHeaderRow(table);
+    if (!(h0 >= 0)) h0 = -1;
+
+    /* التقطيع بيشتغل دايمًا — حتى لو المستخدم عدّل الأعمدة يدويًا، الربط
+       اليدوي بيتطبق على الجدول المعروض والباقي بيفضل يتعرف لوحده. */
+    var blocks = segmentBlocks(table, { headerRow: h0, sheetName: opts.sheetName || '', entity: opts.entity || '' });
+
+    var outBlocks = [];
+    var warnings = [];
+    var review = [];
+    var excluded = {};
+    var scanned = 0;
+
+    blocks.forEach(function (b, bi) {
+      var useManual = !!opts.mapping && bi === 0;
+      var width = blockWidth(table, b);
+      var headers = (b.headers || []).slice(0);
+      while (headers.length < width) headers.push('');
+      if (b.headerRow < 0) {
+        for (var hi = 0; hi < width; hi++) if (!headers[hi]) headers[hi] = 'عمود ' + (hi + 1);
+      }
+      b.headers = headers;
+      b.width = width;
+
+      var mapping, confidence = {}, w2 = [];
+      if (useManual) {
+        mapping = {};
+        Object.keys(opts.mapping).forEach(function (k) {
+          var v = opts.mapping[k];
+          mapping[k] = (v === '' || v == null) ? null : Number(v);
+        });
+      } else {
+        var inferred = inferFromContent(table.slice(0, b.end), b.headerRow, width, autoMapping(headers));
+        mapping = inferred.mapping;
+        confidence = inferred.confidence;
+        w2 = inferred.warnings || [];
+      }
+
+      /* ثقة كل عمود: عنوانه بيقول كده = مؤكد، غير كده = اتعرّف من نوع البيانات */
+      var confOut = {};
+      Object.keys(mapping).forEach(function (k) {
+        var v = mapping[k];
+        if (v == null || v < 0) return;
+        var fromHeader = !useManual && b.headerRow >= 0 && fieldOfHeader(headers[v] || '') === k;
+        confOut[k] = fromHeader ? 1 : (confidence[k] != null ? confidence[k] : 0.6);
+      });
+
+      var hasDate = mapping.date != null && mapping.date >= 0;
+      var hasAmount = (mapping.amount != null && mapping.amount >= 0) || (mapping.paid != null && mapping.paid >= 0);
+      var hasProfile = (mapping.total != null && mapping.total >= 0) ||
+        (mapping.monthly != null && mapping.monthly >= 0) || (mapping.down != null && mapping.down >= 0);
+      var mode = opts.mode || ((hasDate && hasAmount && !hasProfile) ? 'payments' : 'customers');
+      /* الموردون والشركاء ليهم مسار واحد — مفيش «وضع دفعات» لهم */
+      if (b.entity !== 'customers') mode = 'customers';
+      /* في ملف بيانات العملاء عمود «المدفوع» معناه إجمالي المدفوع من العميل،
+         وفي ملف الدفعات معناه مبلغ الدفعة. نطبّع الربط حسب الوضع. */
+      if (mode === 'customers' && mapping.amount != null && mapping.amount >= 0) {
+        if (mapping.paid == null || mapping.paid < 0) mapping.paid = mapping.amount;
+        mapping.amount = null;
+      }
+
+      var built = buildRecords({ table: table, block: b, mapping: mapping, entity: b.entity, mode: mode });
+
+      var bw = w2.slice(0);
+      if (useManual) {
+        var approx = Object.keys(confOut).filter(function (k) { return confOut[k] < 0.75; });
+        if (approx.length) {
+          bw.push('أعمدة مروّبة يدويًا عليك مراجعتها: ' +
+            approx.map(function (k) { return FIELD_LABELS[k] || k; }).join('، '));
+        }
+      }
+      if (mapping.name == null || mapping.name < 0) {
+        bw.push('مفيش عمود «اسم ' + (b.entity === 'suppliers' ? 'المورد' : b.entity === 'partners' ? 'الشريك' : 'العميل') +
+          '» اتعرّف عليه — اختاره بنفسك من قائمة الأعمدة تحت.');
+      } else if (mode === 'customers' && b.entity === 'customers' && (mapping.phone == null || mapping.phone < 0)) {
+        bw.push('مفيش عمود رقم هاتف — السجلات هتتطابق بالاسم بس، وممكن تتكرر لو الاسم مكتوب بصيغتين.');
+      }
+      if (!built.records.length && !built.scanned) bw.push('الجدول فاضي — مفيش صفوف بيانات فيه.');
+
+      var mappedFields = Object.keys(mapping).filter(function (k) { return mapping[k] != null && mapping[k] >= 0; });
+
+      var out = {
+        entity: b.entity,
+        title: b.title || '',
+        entityConfidence: b.confidence,
+        entitySignals: b.signals || [],
+        headerRow: b.headerRow,
+        headerless: b.headerRow < 0,
+        headers: headers,
+        mapping: mapping,
+        confidence: confOut,
+        warnings: bw,
+        mode: mode,
+        records: built.records,
+        review: built.review,
+        excluded: built.excluded,
+        scanned: built.scanned,
+        skipped: Object.keys(built.excluded).reduce(function (s, k) { return s + built.excluded[k]; }, 0),
+        mappedFields: mappedFields,
+        start: b.start,
+        end: b.end
+      };
+      /* الكتل الفاضية (عنوان قسم فوقه عناوين على طول) مش بتتعرض */
+      if (out.records.length || out.scanned || Object.keys(out.excluded).length) outBlocks.push(out);
+
+      scanned += out.scanned;
+      Object.keys(out.excluded).forEach(function (k) { excluded[k] = (excluded[k] || 0) + out.excluded[k]; });
+      review = review.concat(out.review).slice(0, 300);
+      warnings = warnings.concat(out.warnings);
+      if (!opts.entity && out.entity !== 'customers' && out.entityConfidence < 0.85) {
+        warnings.push('الجدول شكله «' + ENTITY_LABELS[out.entity] + '» — لو ده مش صح غيّر «نوع البيانات في الملف» من القائمة قبل الإضافة.');
+      }
+    });
+
+    /* الجدول الأساسي = أول جدول فيه سجلات (باقي الجداول بتتعرض كلها في التقرير) */
+    var primary = null;
+    outBlocks.forEach(function (b) { if (!primary && b.records.length) primary = b; });
+    if (!primary) primary = outBlocks[0] || {
+      entity: opts.entity || 'customers', title: '', entityConfidence: 0.3, entitySignals: [],
+      headerRow: h0, headerless: h0 < 0, headers: [], mapping: {}, confidence: {},
+      warnings: [], mode: 'customers', records: [], review: [], excluded: {}, scanned: 0,
+      skipped: 0, mappedFields: []
+    };
+
+    var skipped = Object.keys(excluded).reduce(function (s, k) { return s + excluded[k]; }, 0);
+    if (!primary.records.length && !review.length) {
+      warnings.push(primary.headerless
         ? 'مفيش صفوف صالحة — اختار صف العناوين يدويًا (أو اربط عمود الاسم) من الشاشة دي.'
         : 'مفيش صفوف صالحة — راجع «اسم العميل» ورقم صف العناوين تحت.');
     }
 
-    if (entity !== 'customers' && !opts.entity && entityInfo.confidence < 0.85) {
-      warnings.push('الملف شكله «' + ENTITY_LABELS[entity] + '» — لو ده مش صح غيّر «نوع البيانات في الملف» من القائمة قبل الإضافة.');
-    }
-
-    var mappedFields = Object.keys(mapping).filter(function (k) {
-      return mapping[k] != null && mapping[k] >= 0;
-    });
-
     return {
-      entity: entity,
-      entityConfidence: entityInfo.confidence,
-      entitySignals: entityInfo.signals || [],
-      headerRow: headerRow,
-      headerless: headerless,
-      headers: headers,
-      mapping: mapping,
-      confidence: confidence,
+      entity: primary.entity,
+      entityConfidence: primary.entityConfidence,
+      entitySignals: primary.entitySignals,
+      headerRow: primary.headerRow,
+      headerless: primary.headerless,
+      headers: primary.headers,
+      mapping: primary.mapping,
+      confidence: primary.confidence,
       warnings: warnings,
-      mode: mode,
-      records: records,
+      mode: primary.mode,
+      records: primary.records,
+      review: review,
+      excluded: excluded,
+      scanned: scanned,
       skipped: skipped,
-      mappedFields: mappedFields
+      mappedFields: primary.mappedFields,
+      blocks: outBlocks,
+      multipleBlocks: outBlocks.length > 1,
+      blockCount: outBlocks.length
     };
+  }
+
+  function analyze(rows, opts) {
+    return analyzeTable(rows, opts);
+  }
+
+  function yieldToUi() {
+    return new Promise(function (res) {
+      if (typeof setTimeout === 'function') setTimeout(res, 0);
+      else res();
+    });
+  }
+
+  /* ---------- تحليل ملف كامل: كل الأوراق + كل الأقسام جوه كل ورقة ----------
+     بيرجّع تقرير كامل: كل قسم وعده، والمستبعد وسببه، وقائمة المراجعة.
+     المعالجة على دفعات (كل ورقتين) عشان الملفات الكبيرة ما تجمّدش الواجهة. */
+  async function analyzeDocument(tables, opts) {
+    opts = opts || {};
+    var out = {
+      sheets: [],
+      blocks: [],
+      scanned: 0,
+      rowCount: 0,
+      excluded: {},
+      review: [],
+      warnings: [],
+      recordsByEntity: { customers: [], suppliers: [], partners: [] }
+    };
+    var list = Array.isArray(tables) ? tables : [];
+    for (var si = 0; si < list.length; si++) {
+      var t = list[si] || {};
+      var rows = t.rows || [];
+      out.rowCount += rows.length;
+      var a = analyzeTable(rows, { sheetName: t.name || '', entity: opts.entity || '' });
+      var sheetInfo = { name: t.name || ('ورقة ' + (si + 1)), headerRow: a.headerRow, entity: a.entity, scanned: a.scanned, records: 0, blocks: [] };
+      a.blocks.forEach(function (b) {
+        var hasRows = (b.records && b.records.length) || b.scanned;
+        if (!hasRows) return;
+        out.blocks.push({
+          sheet: t.name || ('ورقة ' + (si + 1)),
+          entity: b.entity,
+          title: b.title || '',
+          headerRow: b.headerRow,
+          headers: b.headers,
+          mapping: b.mapping,
+          mode: b.mode,
+          records: b.records || [],
+          scanned: b.scanned || 0,
+          excluded: b.excluded || {}
+        });
+        sheetInfo.blocks.push({ entity: b.entity, count: (b.records || []).length, title: b.title || '' });
+        sheetInfo.records += (b.records || []).length;
+        (b.records || []).forEach(function (r) { out.recordsByEntity[b.entity].push(r); });
+      });
+      out.sheets.push(sheetInfo);
+      out.scanned += a.scanned || 0;
+      Object.keys(a.excluded || {}).forEach(function (k) { out.excluded[k] = (out.excluded[k] || 0) + a.excluded[k]; });
+      out.review = out.review.concat(a.review || []).slice(0, 300);
+      (a.warnings || []).forEach(function (w) {
+        if (out.warnings.length < 20) out.warnings.push((list.length > 1 ? sheetInfo.name + ': ' : '') + w);
+      });
+      if (si % 2 === 1) await yieldToUi();
+    }
+    return out;
   }
 
   global.NizamImport = {
@@ -1231,8 +1764,15 @@
     parseFile: parseFile,
     parseDelimited: parseDelimited,
     parseXlsx: parseXlsx,
+    parseMerges: parseMerges,
+    applyMergedCells: applyMergedCells,
     analyze: analyze,
+    analyzeTable: analyzeTable,
+    analyzeDocument: analyzeDocument,
+    segmentBlocks: segmentBlocks,
+    classifyRow: classifyRow,
     detectHeaderRow: detectHeaderRow,
+    rowHeaderInfo: rowHeaderInfo,
     profileColumn: profileColumn,
     inferFromContent: inferFromContent,
     normPhone: normPhone,

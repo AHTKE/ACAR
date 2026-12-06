@@ -1662,6 +1662,9 @@ label.btn{cursor:pointer;user-select:none}
 .import-table-wrap table{font-size:12.5px}
 .import-table-wrap td,.import-table-wrap th{white-space:nowrap}
 .import-note{font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.8}
+.import-audit-list{margin:8px 0 0;padding-inline-start:18px;font-size:12.5px;line-height:1.9;color:var(--muted)}
+.import-audit-list li{list-style:disc}
+.import-audit-list li b{font-weight:700;color:inherit}
 
 /* ============================================================================
    DESIGN SYSTEM v2 — Elegant Minimal Enterprise

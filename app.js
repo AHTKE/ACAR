@@ -10863,6 +10863,7 @@
       phone: r.phone || '',
       address: r.address || '',
       note: r.note || '',
+      needsReview: !!r.needsReview,
       tx: []
     };
     importSupplierTx(s, r);
@@ -10870,6 +10871,7 @@
   }
 
   function mergeImportedSupplier(s, r) {
+    if (r.needsReview) s.needsReview = true;
     if (!s.phone && r.phone) s.phone = r.phone;
     if (!s.address && r.address) s.address = r.address;
     if (!s.job && r.job) s.job = r.job;
@@ -10886,11 +10888,13 @@
       capital: importRound2(r.capital),
       withdrawals: importRound2(r.withdrawals),
       note: r.note || '',
+      needsReview: !!r.needsReview,
       profits: []
     };
   }
 
   function mergeImportedPartner(p, r) {
+    if (r.needsReview) p.needsReview = true;
     if (!p.role && r.role) p.role = r.role;
     var share = Number(r.share || 0);
     if (!(Number(p.share || 0) > 0) && share > 0 && share <= 100) p.share = share;
@@ -10968,6 +10972,80 @@
     return out;
   }
 
+  /* تطبيق تحليل كامل: كل كتلة (قسم) جوه الملف بتتحول لقسمها الصح */
+  function importApplyAnalysis(analysis) {
+    var out = { entity: 'mixed', created: 0, merged: 0, pays: 0, unmatched: 0, dupPays: 0, names: [], parts: {}, reviewImported: 0 };
+    var blocks = (analysis && analysis.blocks) || [];
+    blocks.forEach(function (b) {
+      if (!b || !b.records || !b.records.length) return;
+      var r = importApplyEntity(b.entity, b.records, b.mode);
+      out.created += r.created; out.merged += r.merged; out.pays += r.pays;
+      out.unmatched += r.unmatched; out.dupPays += r.dupPays;
+      if (r.names && r.names.length) out.names = out.names.concat(r.names).slice(0, 8);
+      var lbl = NizamImport.ENTITY_LABELS[b.entity] || b.entity;
+      var p = out.parts[lbl] || (out.parts[lbl] = { created: 0, merged: 0, pays: 0 });
+      p.created += r.created; p.merged += r.merged; p.pays += r.pays;
+    });
+    return out;
+  }
+
+  /* سطور «قائمة المراجعة» مش بتترمي: لو المستخدم طلب إضافتها بتتحفظ
+     باسم مؤقت من الرقم أو رقم الصف وتفضل ظاهرة للمراجعة بعد كده. */
+  function importReviewRecords(analysis) {
+    var groups = { customers: [], suppliers: [], partners: [] };
+    (analysis && analysis.review || []).forEach(function (item) {
+      if (!item || item.included || !item.record) return;
+      var rec = item.record;
+      if (!rec.name) rec.name = 'بدون اسم — ' + (rec.phone || ('صف ' + item.row));
+      var reason = 'مراجعة: ' + (item.reason || 'سجل ناقص');
+      if (item.raw) reason += ' — ' + String(item.raw).slice(0, 120);
+      rec.note = rec.note ? rec.note + ' — ' + reason : reason;
+      rec.needsReview = true;
+      var ent = item.entity === 'suppliers' || item.entity === 'partners' ? item.entity : 'customers';
+      groups[ent].push(rec);
+    });
+    var out = { created: 0, merged: 0, pays: 0, unmatched: 0, dupPays: 0, names: [], parts: {} };
+    Object.keys(groups).forEach(function (ent) {
+      if (!groups[ent].length) return;
+      var r = importApplyEntity(ent, groups[ent], 'customers');
+      out.created += r.created; out.merged += r.merged; out.pays += r.pays;
+      out.unmatched += r.unmatched; out.dupPays += r.dupPays;
+      if (r.names && r.names.length) out.names = out.names.concat(r.names).slice(0, 8);
+      var lbl = NizamImport.ENTITY_LABELS[ent] || ent;
+      out.parts[lbl] = r;
+    });
+    return out;
+  }
+
+  /* أعداد المعاينة قبل الحفظ — على مستوى كل كتل/أقسام الملف */
+  function importPreviewCounts(analysis) {
+    var res = { created: 0, merged: 0, pays: 0, unmatched: 0, distributed: 0, total: 0, byEntity: {} };
+    var blocks = analysis && analysis.blocks && analysis.blocks.length
+      ? analysis.blocks
+      : [{ entity: (analysis && analysis.entity) || 'customers', records: (analysis && analysis.records) || [], mode: analysis && analysis.mode }];
+    blocks.forEach(function (b) {
+      var ent = b.entity || 'customers';
+      if (!res.byEntity[ent]) res.byEntity[ent] = { created: 0, merged: 0, pays: 0, unmatched: 0, total: 0 };
+      var agg = res.byEntity[ent];
+      var list = ent === 'suppliers' ? getSuppliers() : ent === 'partners' ? getPartners() : getCustomers();
+      var idx = importIndex(list);
+      (b.records || []).forEach(function (r) {
+        res.total++; agg.total++;
+        if (ent !== 'customers') {
+          if (importFind(idx, r)) { res.merged++; agg.merged++; } else { res.created++; agg.created++; }
+          return;
+        }
+        if (b.mode === 'payments') {
+          if (importFind(idx, r)) { res.pays++; agg.pays++; } else { res.unmatched++; agg.unmatched++; }
+          return;
+        }
+        if (importFind(idx, r)) { res.merged++; agg.merged++; } else { res.created++; agg.created++; }
+        res.distributed += importedPayments({ paid: Number(r.paid || 0), startDate: r.startDate, dueDay: r.dueDay }, Number(r.monthly || 0)).length;
+      });
+    });
+    return res;
+  }
+
   function buildImportedCustomer(r) {
     var total = Number(r.total || 0);
     var down = Number(r.down || 0);
@@ -11011,6 +11089,7 @@
       custom: {},
       payments: [],
       sends: [],
+      needsReview: !!r.needsReview,
       importedAt: new Date().toISOString()
     };
     if (monthly > 0) entry.monthlyAmount = monthly;
@@ -11021,6 +11100,7 @@
   }
 
   function mergeImportedCustomer(c, r) {
+    if (r.needsReview) c.needsReview = true;
     var rTotal = Number(r.total || 0);
     var rDown = Number(r.down || 0);
     var rPaid = Number(r.paid || 0);
@@ -11103,29 +11183,23 @@
     var st = importState;
     var table = st.tables[st.tableIndex] || { name: '', rows: [] };
     var mapping = importMappingFromCols(st.colFields);
-    var aopts = { headerRow: st.headerRow, mapping: mapping, sheetName: table.name || '' };
+    /* الربط اليدوي بيتطبق بس لو المستخدم عدّل الأعمدة بنفسه — غير كده
+       نسيب المحرك يقطّع الورقة لكتل ويعرف كل قسم لوحده. */
+    var aopts = { headerRow: st.headerRow, sheetName: table.name || '' };
+    if (st.mapEdited) aopts.mapping = mapping;
     if (st.entityOverride) aopts.entity = st.entityOverride;
     if (st.modeOverride) aopts.mode = st.modeOverride;
     var analysis = NizamImport.analyze(table.rows, aopts);
-    st.result = analysis;
+    st.analysis = analysis;
 
     var ent = analysis.entity || 'customers';
-    var list = ent === 'suppliers' ? getSuppliers() : ent === 'partners' ? getPartners() : getCustomers();
-    var idx = importIndex(list);
-    var created = 0, merged = 0, pays = 0, unmatched = 0, distributed = 0;
-    analysis.records.forEach(function (r) {
-      if (ent !== 'customers') {
-        if (importFind(idx, r)) merged++; else created++;
-        return;
-      }
-      if (analysis.mode === 'payments') {
-        if (importFind(idx, r)) pays++; else unmatched++;
-      } else if (importFind(idx, r)) merged++;
-      else created++;
-      if (analysis.mode !== 'payments') {
-        distributed += importedPayments({ paid: Number(r.paid || 0), startDate: r.startDate, dueDay: r.dueDay }, Number(r.monthly || 0)).length;
-      }
-    });
+    var counts = importPreviewCounts(analysis);
+    var created = counts.created, merged = counts.merged, pays = counts.pays;
+    var unmatched = counts.unmatched, distributed = counts.distributed;
+    var reviewItems = (analysis.review || []).filter(function (r) { return !r.included; });
+    var applyCount = counts.total + (st.includeReview ? reviewItems.length : 0);
+    var entKeys = Object.keys(counts.byEntity || {}).filter(function (k) { return counts.byEntity[k].total > 0; });
+    var multiEntity = entKeys.length > 1;
     var mappedLabels = (analysis.mappedFields || Object.keys(mapping || {})).map(function (f) { return NizamImport.FIELD_LABELS[f] || f; });
 
     var sheetSel = '';
@@ -11211,12 +11285,41 @@
       ? '<div class="import-warn">' + analysis.warnings.map(function (w) { return '<p>' + esc(w) + '</p>'; }).join('') + '</div>'
       : '';
 
+    /* تقرير التوزيع: الملف الواحد ممكن يكون فيه أكتر من جدول/قسم */
+    var splitHtml = multiEntity
+      ? '<p class="import-note"><b>التوزيع على الأقسام:</b> ' + entKeys.map(function (k) {
+          return esc(NizamImport.ENTITY_LABELS[k] || k) + ' — <b>' + counts.byEntity[k].total + '</b> سجل';
+        }).join('، ') + '</p>'
+      : '';
+    var blockHtml = (analysis.blocks && analysis.blocks.length > 1)
+      ? '<div class="import-warn"><p><b>الملف اتقسم لـ' + analysis.blocks.length + ' جدول/قسم:</b></p><ul class="import-audit-list">' +
+        analysis.blocks.map(function (b, i) {
+          return '<li>الجدول ' + (i + 1) + (b.title ? ' — ' + esc(b.title) : '') + ': <b>' +
+            esc(NizamImport.ENTITY_LABELS[b.entity] || b.entity) + '</b> — ' + (b.records || []).length + ' سجل' +
+            (b.headerRow >= 0 ? ' (العناوين من الصف ' + (b.headerRow + 1) + ')' : ' (بدون عناوين)') + '</li>';
+        }).join('') + '</ul></div>'
+      : '';
+    var exKeys = Object.keys(analysis.excluded || {}).filter(function (k) { return analysis.excluded[k] > 0; });
+    var excludedHtml = exKeys.length
+      ? '<p class="import-note"><b>صفوف استبعدت (' + analysis.skipped + '):</b> ' +
+        exKeys.map(function (k) { return esc(k) + ' (' + analysis.excluded[k] + ')'; }).join('، ') + '</p>'
+      : '';
+    var reviewHtml = reviewItems.length
+      ? '<div class="import-warn"><p><b>' + reviewItems.length + ' سطر محتاج مراجعة</b> — مش هيتحذف، وبينه سبب واضح:</p>' +
+        '<div class="table-wrap import-table-wrap"><table class="table"><thead><tr><th>الصف</th><th>السبب</th><th>البيانات</th></tr></thead><tbody>' +
+        reviewItems.slice(0, 12).map(function (r) {
+          return '<tr><td>' + (r.row || '') + '</td><td>' + esc(r.reason || '') + '</td><td>' + esc(String(r.raw || '').slice(0, 90)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<label class="field"><span><input type="checkbox" id="importIncludeReview"' + (st.includeReview ? ' checked' : '') +
+          ' /> أضف سطور المراجعة كمان (باسم مؤقت لحد ما تراجعها)</span></label></div>'
+      : '';
+
     box.innerHTML =
       warnHtml +
       '<div class="import-toolbar">' + sheetSel + headerInput + entitySel + modeSel + '</div>' +
-      entityNote +
+      entityNote + splitHtml + blockHtml +
       '<div class="import-map">' + mapHtml + '</div>' +
-      chips + previewTable +
+      chips + excludedHtml + reviewHtml + previewTable +
       '<p class="import-note">' +
         (ent === 'suppliers'
           ? 'وضع الموردين: كل صف بيتحول لحركة في كشف حساب المورد — «مشتريات» بقيمة التعاقد/التوريد و«مدفوع» بالمبلغ المسدد، والباقي بيتحسب تلقائي. المورد الموجود بنفس الهاتف أو الاسم هيتم دمج حركاته بدل تكراره. '
@@ -11229,8 +11332,9 @@
         'الاستيراد بيسجل نسخة رجوع قبل الحفظ، ويقدر ترجع من «سجل العمليات».' +
       '</p>' +
       '<div class="form__actions">' +
-        '<button type="button" class="btn btn--primary" id="importApplyBtn"' + (analysis.records.length ? '' : ' disabled') + '>' +
-          '<svg viewBox="0 0 24 24" class="ico"><use href="#ic-check"/></svg> إضافة إلى قسم «' + esc(NizamImport.ENTITY_LABELS[ent] || 'العملاء') + '» (' + analysis.records.length + ')' +
+        '<button type="button" class="btn btn--primary" id="importApplyBtn"' + (applyCount ? '' : ' disabled') + '>' +
+          '<svg viewBox="0 0 24 24" class="ico"><use href="#ic-check"/></svg> ' +
+          (multiEntity ? 'إضافة السجلات لأقسامها الصح (' + applyCount + ')' : 'إضافة إلى قسم «' + esc(NizamImport.ENTITY_LABELS[ent] || 'العملاء') + '» (' + applyCount + ')') +
         '</button>' +
         (st.tables.length > 1
           ? '<button type="button" class="btn btn--ghost" id="importAllSheetsBtn">استيراد كل أوراق الملف وتوزيعها تلقائياً</button>'
@@ -11246,32 +11350,75 @@
     if (prev) prev.innerHTML = '';
   }
 
-  function importSummaryMsg(out) {
-    var noun = out.entity === 'suppliers' ? 'مورد' : out.entity === 'partners' ? 'شريك' : 'عميل';
-    var msg = 'تم الاستيراد ✓ — ';
-    if (out.created) msg += out.created + ' ' + noun + ' جديد، ';
-    if (out.merged) msg += out.merged + ' ' + noun + ' تم دمج بياناته، ';
-    if (out.pays) msg += out.pays + ' دفعة تحصيل، ';
-    if (out.unmatched) msg += out.unmatched + ' دفعة لأطراف غير موجودة اتجاهلت، ';
-    if (out.dupPays) msg += out.dupPays + ' دفعة مكررة اتجاهلت، ';
-    msg = msg.replace(/،\s*$/, '') + '.';
-    if (out.names && out.names.length) msg += ' <br />غير موجودين: ' + esc(out.names.join('، ')) + (out.unmatched > out.names.length ? ' وآخرين' : '');
-    return msg;
+  /* تقرير الاستيراد الشفاف: مقروء / موزّع لكل قسم / مستبعد بسببه / مراجعة */
+  function importSummaryMsg(out, analysis) {
+    var ex = (analysis && analysis.excluded) || {};
+    var exKeys = Object.keys(ex).filter(function (k) { return ex[k] > 0; });
+    var skipped = analysis && analysis.skipped != null ? analysis.skipped
+      : exKeys.reduce(function (s, k) { return s + ex[k]; }, 0);
+    var reviewN = (analysis && analysis.review) ? analysis.review.length : 0;
+    var rows = [];
+    rows.push('<li>صفوف اتفحصت في الملف: <b>' + ((analysis && analysis.scanned) || 0) + '</b></li>');
+
+    var parts = Object.keys(out.parts || {}).map(function (k) {
+      var p = out.parts[k] || {};
+      var n = (p.created || 0) + (p.merged || 0) + (p.pays || 0);
+      return '<li>قسم «' + esc(k) + '»: <b>' + n + '</b> سجل (جديد ' + (p.created || 0) + '، مدمج ' + (p.merged || 0) +
+        ((p.pays || 0) ? '، دفعات ' + p.pays : '') + ')</li>';
+    }).join('');
+    if (parts) rows.push(parts);
+
+    rows.push('<li>صفوف استبعدت: <b>' + skipped + '</b>' +
+      (exKeys.length ? ' — ' + exKeys.map(function (k) { return esc(k) + ' (' + ex[k] + ')'; }).join('، ') : '') + '</li>');
+    if (reviewN) rows.push('<li>سطور محتاجة مراجعة: <b>' + reviewN + '</b>' +
+      (out.reviewImported ? ' — اتضاف منهم <b>' + out.reviewImported + '</b> باسم مؤقت' : '') + '</li>');
+    if (out.unmatched) rows.push('<li>دفعات لأطراف غير موجودة: <b>' + out.unmatched + '</b></li>');
+    if (out.dupPays) rows.push('<li>سجلات مكررة اتجاهلت: <b>' + out.dupPays + '</b></li>');
+
+    var nouns = { 'عملاء': 'عميل', 'موردون': 'مورد', 'شركاء': 'شريك' };
+    var head = Object.keys(out.parts || {}).map(function (k) {
+      var p = out.parts[k] || {};
+      var bits = [];
+      if (p.created) bits.push(p.created + ' ' + (nouns[k] || 'سجل') + ' جديد');
+      if (p.merged) bits.push(p.merged + ' ' + (nouns[k] || 'سجل') + ' مدمج');
+      if (p.pays) bits.push(p.pays + ' دفعة تحصيل');
+      return bits.length ? '«' + k + '»: ' + bits.join('، ') : '';
+    }).filter(Boolean).join(' · ');
+
+    var html = (head ? '<p><b>' + esc(head) + '</b></p>' : '') +
+      '<b>تقرير الاستيراد</b><ul class="import-audit-list">' + rows.join('') + '</ul>';
+    if (out.names && out.names.length) {
+      html += '<div class="import-note">غير موجودين: ' + esc(out.names.join('، ')) +
+        (out.unmatched > out.names.length ? ' وآخرين' : '') + '</div>';
+    }
+    return html;
   }
 
   function runImport() {
     var st = importState;
-    var res = st && st.result;
-    if (!res || !res.records.length) { toast('لا توجد صفوف صالحة للاستيراد', true); return; }
-    var ent = res.entity || 'customers';
+    var res = st && st.analysis;
+    var hasRows = res && (((res.blocks || []).some(function (b) { return b.records && b.records.length; })) ||
+      (res.records && res.records.length));
+    if (!hasRows) { toast('لا توجد صفوف صالحة للاستيراد', true); return; }
 
     try { guardHistoryPush('قبل استيراد بيانات من ملف'); } catch (eH) {}
 
-    var out = importApplyEntity(ent, res.records, res.mode);
+    var out = importApplyAnalysis(res);
+    if (st.includeReview) {
+      var rev = importReviewRecords(res);
+      out.reviewImported = rev.created + rev.merged + rev.pays;
+      out.created += rev.created; out.merged += rev.merged; out.pays += rev.pays;
+      out.unmatched += rev.unmatched; out.dupPays += rev.dupPays;
+      Object.keys(rev.parts || {}).forEach(function (k) {
+        var p = out.parts[k] || (out.parts[k] = { created: 0, merged: 0, pays: 0 });
+        var q = rev.parts[k] || {};
+        p.created += q.created || 0; p.merged += q.merged || 0; p.pays += q.pays || 0;
+      });
+    }
 
     if (!out.created && !out.merged && !out.pays) {
       importStatusHTML('مفيش أي صف اتضاف — ' +
-        (out.unmatched ? '(' + out.unmatched + ' سجل غير مرتبط بطرف موجود: ' + esc(out.names.join('، ')) + ') ' : '') +
+        (out.unmatched ? '(' + out.unmatched + ' سجل غير مرتبط بطرف موجود: ' + esc((out.names || []).join('، ')) + ') ' : '') +
         (out.dupPays ? '(' + out.dupPays + ' سجل موجود بالفعل) ' : '') +
         'راجع اختيار الأعمدة أو نوع البيانات.', 'error');
       return;
@@ -11280,51 +11427,64 @@
     try { renderHomeStats(); } catch (e1) {}
     safeRun(function () { refreshAllViews(); }, 'تحديث الشاشات بعد الاستيراد');
 
-    var msg = importSummaryMsg(out);
-    if (ent === 'customers' && out.pays) {
+    var msg = importSummaryMsg(out, res);
+    if (out.pays) {
       msg += '<br /><button type="button" class="btn btn--ghost btn--sm" data-go="collection" style="margin-top:8px">فتح شاشة التحصيل</button>';
     }
 
     importClearPreview();
-    importStatusHTML(msg, 'ok');
-    toast('تم استيراد ' + (out.created + out.merged + out.pays) + ' سجل في «' + (NizamImport.ENTITY_LABELS[ent] || 'العملاء') + '» ✓');
+    importStatusHTML('تم الاستيراد ✓ ' + msg, 'ok');
+    toast('تم استيراد ' + (out.created + out.merged + out.pays) + ' سجل وكل قسم أخد بياناته ✓');
   }
 
-  /* ملف فيه أكتر من ورقة: كل ورقة بتتوزّع على قسمها بنفسها */
+  /* ملف كامل: كل الأوراق + كل الأقسام جوه كل ورقة، بتحليل واحد وتقرير واحد */
   function runImportAllSheets() {
     var st = importState;
     if (!st || !st.tables || !st.tables.length) return;
-    try { guardHistoryPush('قبل استيراد كل أوراق الملف'); } catch (eH) {}
+    if (typeof NizamImport === 'undefined' || !NizamImport.analyzeDocument) return;
 
-    var total = { created: 0, merged: 0, pays: 0, unmatched: 0, dupPays: 0, names: [], sheets: 0, parts: {} };
-    st.tables.forEach(function (tbl) {
-      var a = NizamImport.analyze((tbl && tbl.rows) || [], { sheetName: (tbl && tbl.name) || '' });
-      if (!a.records.length) return;
-      var out = importApplyEntity(a.entity, a.records, a.mode);
-      total.sheets++;
-      total.created += out.created;
-      total.merged += out.merged;
-      total.pays += out.pays;
-      total.unmatched += out.unmatched;
-      total.dupPays += out.dupPays;
-      if (out.names.length) total.names = total.names.concat(out.names).slice(0, 5);
-      var lbl = NizamImport.ENTITY_LABELS[a.entity] || a.entity;
-      total.parts[lbl] = (total.parts[lbl] || 0) + out.created + out.merged + out.pays;
+    importStatusHTML('جارٍ تحليل كل الأوراق والأقسام وتوزيعها على أقسامها…', 'busy');
+    var tables = st.tables.slice(0);
+    var includeReview = !!st.includeReview;
+
+    NizamImport.analyzeDocument(tables).then(function (doc) {
+      var hasRows = (doc.blocks || []).some(function (b) { return b.records && b.records.length; });
+      if (!hasRows) {
+        importStatusHTML('مفيش أي صف اتضاف من أوراق الملف — راجع الأعمدة أو نوع البيانات.', 'error');
+        return;
+      }
+
+      try { guardHistoryPush('قبل استيراد كل أوراق الملف'); } catch (eH) {}
+
+      var out = importApplyAnalysis(doc);
+      if (includeReview) {
+        var rev = importReviewRecords(doc);
+        out.reviewImported = rev.created + rev.merged + rev.pays;
+        out.created += rev.created; out.merged += rev.merged; out.pays += rev.pays;
+        out.unmatched += rev.unmatched; out.dupPays += rev.dupPays;
+        Object.keys(rev.parts || {}).forEach(function (k) {
+          var p = out.parts[k] || (out.parts[k] = { created: 0, merged: 0, pays: 0 });
+          var q = rev.parts[k] || {};
+          p.created += q.created || 0; p.merged += q.merged || 0; p.pays += q.pays || 0;
+        });
+      }
+
+      if (!out.created && !out.merged && !out.pays) {
+        importStatusHTML('مفيش أي صف اتضاف من أوراق الملف — راجع الأعمدة أو نوع البيانات.', 'error');
+        return;
+      }
+
+      try { renderHomeStats(); } catch (e1) {}
+      safeRun(function () { refreshAllViews(); }, 'تحديث الشاشات بعد الاستيراد');
+
+      var sheetsLine = '<p><b>' + doc.sheets.length + '</b> ورقة، <b>' + doc.scanned + '</b> صف اتفحص، و<b>' +
+        (doc.blocks || []).length + '</b> جدول/قسم اتوزّعوا على أقسامهم.</p>';
+      importClearPreview();
+      importStatusHTML('تم التوزيع ✓ ' + sheetsLine + importSummaryMsg(out, doc), 'ok');
+      toast('تم استيراد ' + (out.created + out.merged + out.pays) + ' سجل من ' + doc.sheets.length + ' ورقة ✓');
+    }).catch(function (e) {
+      importStatusHTML('تعذّر تحليل الملف: ' + esc(e && e.message ? e.message : e), 'error');
     });
-
-    if (!total.created && !total.merged && !total.pays) {
-      importStatusHTML('مفيش أي صف اتضاف من أوراق الملف — راجع الأعمدة أو نوع البيانات.', 'error');
-      return;
-    }
-
-    try { renderHomeStats(); } catch (e1) {}
-    safeRun(function () { refreshAllViews(); }, 'تحديث الشاشات بعد الاستيراد');
-
-    var parts = Object.keys(total.parts).map(function (k) { return total.parts[k] + ' في «' + k + '»'; }).join('، ');
-    importClearPreview();
-    importStatusHTML('تم استيراد <b>' + total.sheets + '</b> ورقة وتوزيعها على أقسامها ✓ — ' + esc(parts) +
-      (total.dupPays ? ' — و' + total.dupPays + ' سجل مكرر اتجاهل.' : '.'), 'ok');
-    toast('تم استيراد ' + (total.created + total.merged + total.pays) + ' سجل من ' + total.sheets + ' ورقة ✓');
   }
 
   function importSampleFile() {
@@ -11378,7 +11538,10 @@
         colFields: importColsFromMapping(auto.mapping),
         modeOverride: '',
         entityOverride: '',
-        result: null
+        includeReview: false,
+        mapEdited: false,
+        result: null,
+        analysis: null
       };
       importStatusHTML('تم قراءة <b>' + esc(f.name) + '</b> — ' + res.tables.length + ' ورقة، ' + (rows.length || 0) + ' صف. راجع الأعمدة والمعاينة تحت قبل الإضافة.', 'ok');
       var reset = $('#importDataReset');
@@ -11396,6 +11559,7 @@
     if (!t || !importState) return;
     if (t.id === 'importSheet') {
       importState.tableIndex = Number(t.value) || 0;
+      importState.mapEdited = false;
       var rows = (importState.tables[importState.tableIndex] || {}).rows || [];
       var sheetName = (importState.tables[importState.tableIndex] || {}).name || '';
       var auto = NizamImport.analyze(rows, { sheetName: sheetName });
@@ -11407,6 +11571,7 @@
     }
     if (t.id === 'importEntity') {
       importState.entityOverride = t.value === 'customers' || t.value === 'suppliers' || t.value === 'partners' ? t.value : '';
+      importState.mapEdited = false;
       var eRows = (importState.tables[importState.tableIndex] || {}).rows || [];
       var eName = (importState.tables[importState.tableIndex] || {}).name || '';
       var eOpts = { sheetName: eName };
@@ -11421,6 +11586,7 @@
       var n = parseInt(t.value, 10);
       if (!(n >= 0)) return;
       importState.headerRow = n >= 1 ? n - 1 : -1;
+      importState.mapEdited = false;
       var tRows = (importState.tables[importState.tableIndex] || {}).rows || [];
       var hOpts = { headerRow: importState.headerRow, sheetName: (importState.tables[importState.tableIndex] || {}).name || '' };
       if (importState.entityOverride) hOpts.entity = importState.entityOverride;
@@ -11434,10 +11600,16 @@
       renderImportPreview();
       return;
     }
+    if (t.id === 'importIncludeReview') {
+      importState.includeReview = !!t.checked;
+      renderImportPreview();
+      return;
+    }
     if (t.getAttribute && t.getAttribute('data-import-map') !== null) {
       var col = Number(t.getAttribute('data-import-map'));
       if (t.value) importState.colFields[col] = t.value;
       else delete importState.colFields[col];
+      importState.mapEdited = true;
       renderImportPreview();
     }
   });
