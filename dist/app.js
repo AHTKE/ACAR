@@ -668,10 +668,46 @@
     toast('تم حفظ أقفال الأقسام');
   }
 
+  /* ---------- «محتاج مراجعة»: سجلات الاستيراد الناقصة أو المسماة مؤقتًا ----------
+     السجل بيتعلّم عليه وقت الاستيراد (needsReview)، ويفضل ظاهر ببادج لحد
+     ما المستخدم يكمّل بياناته ويحفظها — بعدها العلامة بتتشال لوحدها. */
+  var reviewFilter = { customers: false, suppliers: false, partners: false };
+
+  function needsReviewOf(rec) {
+    return !!(rec && (rec.needsReview === true || (typeof rec.needsReview === 'string' && rec.needsReview) || rec.reviewReason));
+  }
+
+  function reviewBadgeHtml(rec) {
+    if (!needsReviewOf(rec)) return '';
+    var why = typeof rec.needsReview === 'string' ? rec.needsReview : (rec.reviewReason || '');
+    return ' <span class="badge badge--review" title="' + esc(why || 'سجل مستورد محتاج استكمال بيانات') + '">محتاج مراجعة</span>';
+  }
+
+  function reviewCount(list) {
+    return (list || []).filter(needsReviewOf).length;
+  }
+
+  function syncReviewFilterUI(section, list) {
+    var n = reviewCount(list);
+    var num = document.querySelector('[data-review-count="' + section + '"]');
+    if (num) num.textContent = String(n);
+    var btn = document.querySelector('[data-review-filter="' + section + '"]');
+    if (btn) {
+      btn.setAttribute('aria-pressed', reviewFilter[section] ? 'true' : 'false');
+      if (reviewFilter[section]) btn.classList.add('is-active');
+      else btn.classList.remove('is-active');
+      btn.hidden = !n && !reviewFilter[section];
+    }
+    return n;
+  }
+
   function renderCustomers(filter) {
     var tbody = $('#customersTable tbody');
     if (!tbody) return;
-    var list = getCustomers().map(function (c, i) { return { c: c, i: i }; });
+    var all = getCustomers();
+    var reviewOnly = !!reviewFilter.customers;
+    var list = all.map(function (c, i) { return { c: c, i: i }; });
+    if (reviewOnly) list = list.filter(function (x) { return needsReviewOf(x.c); });
     var q = (filter || '').trim();
     if (q) {
       list = list.filter(function (x) {
@@ -691,7 +727,7 @@
       try { bal = derive(c).rest; } catch (e) { bal = Number(c.balance || 0); }
       tr.innerHTML =
         '<td>' + (i + 1) + '</td>' +
-        '<td>' + escapeHtml(c.name) + '</td>' +
+        '<td>' + escapeHtml(c.name) + reviewBadgeHtml(c) + '</td>' +
         '<td>' + escapeHtml(c.phone || '—') + '</td>' +
         '<td>' + escapeHtml(c.address || '—') + '</td>' +
         '<td class="amount ' + (bal > 0 ? 'neg' : bal < 0 ? 'pos' : '') + '">' + fmt(bal) +
@@ -699,10 +735,13 @@
       tbody.appendChild(tr);
     });
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:26px">لا توجد نتائج مطابقة</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:26px">' +
+        (reviewOnly ? 'مفيش عملاء محتاجين مراجعة — كله تمام' : 'لا توجد نتائج مطابقة') + '</td></tr>';
     }
+    var reviewN = syncReviewFilterUI('customers', all);
     var countEl = $('#customersCount');
-    if (countEl) countEl.textContent = list.length + ' عميل';
+    if (countEl) countEl.textContent = list.length + ' عميل' + (reviewOnly ? ' (محتاج مراجعة)' : '');
+    void reviewN;
   }
 
   function escapeHtml(s) {
@@ -728,6 +767,19 @@
     var r = card.getBoundingClientRect();
     card.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
     card.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+  });
+
+  /* فلتر «محتاج مراجعة» في العملاء والموارّد والشركاء */
+  document.addEventListener('click', function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest('[data-review-filter]') : null;
+    if (!btn) return;
+    var sec = btn.getAttribute('data-review-filter');
+    if (!reviewFilter.hasOwnProperty(sec)) return;
+    reviewFilter[sec] = !reviewFilter[sec];
+    if (sec === 'customers') renderCustomers(($('#customerSearch') || {}).value || '');
+    else if (sec === 'suppliers') renderSuppliers(($('#supplierSearch') || {}).value || '');
+    else renderPartners();
+    toast(reviewFilter[sec] ? 'بيت عرض السجلات المحتاجة مراجعة بس' : 'رجع عرض كل السجلات');
   });
 
   /* بحث العملاء */
@@ -2366,7 +2418,10 @@
   function renderSuppliers(filter) {
     var tbody = $('#suppliersTable tbody');
     if (!tbody) return;
-    var list = getSuppliers().map(function (s, i) { return { s: s, i: i }; });
+    var all = getSuppliers();
+    var reviewOnly = !!reviewFilter.suppliers;
+    var list = all.map(function (s, i) { return { s: s, i: i }; });
+    if (reviewOnly) list = list.filter(function (x) { return needsReviewOf(x.s); });
     var q = (filter || '').trim();
     if (q) {
       list = list.filter(function (x) {
@@ -2382,7 +2437,7 @@
       tr.setAttribute('data-sup-idx', entry.i);
       tr.innerHTML =
         '<td>' + (n + 1) + '</td>' +
-        '<td>' + esc(s.name) + '</td>' +
+        '<td>' + esc(s.name) + reviewBadgeHtml(s) + '</td>' +
         '<td>' + esc(s.job || '—') + '</td>' +
         '<td>' + esc(s.phone || '—') + '</td>' +
         '<td class="amount">' + money(d.incoming) + '</td>' +
@@ -2391,10 +2446,12 @@
       tbody.appendChild(tr);
     });
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">لا يوجد مورد مطابق للبحث</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">' +
+        (reviewOnly ? 'مفيش موردين محتاجين مراجعة' : 'لا يوجد مورد مطابق للبحث') + '</td></tr>';
     }
+    syncReviewFilterUI('suppliers', all);
     var c = $('#suppliersCount');
-    if (c) c.textContent = list.length + ' مورد';
+    if (c) c.textContent = list.length + ' مورد' + (reviewOnly ? ' (محتاج مراجعة)' : '');
   }
 
   function openSupplierProfile(i) {
@@ -5036,7 +5093,10 @@
   function renderPartners() {
     var qEl = $('#partnerSearch');
     var q = qEl ? String(qEl.value || '').trim() : '';
-    var list = getPartners().map(function (p, i) { return { p: p, i: i }; });
+    var allPartners = getPartners();
+    var reviewOnly = !!reviewFilter.partners;
+    var list = allPartners.map(function (p, i) { return { p: p, i: i }; });
+    if (reviewOnly) list = list.filter(function (x) { return needsReviewOf(x.p); });
     if (q) {
       list = list.filter(function (x) {
         return String(x.p.name || '').indexOf(q) > -1 || String(x.p.role || '').indexOf(q) > -1;
@@ -5051,7 +5111,7 @@
         html += '<tr>' +
           '<td>' + (n + 1) + '</td>' +
           '<td><div class="p-name"><span class="' + AVATAR_CLASSES[entry.i % 3] + '">' + esc(colInitials(p.name)) + '</span>' +
-            '<div><b>' + esc(p.name || 'بدون اسم') + '</b>' +
+            '<div><b>' + esc(p.name || 'بدون اسم') + reviewBadgeHtml(p) + '</b>' +
             '<small>' + esc(p.role || '—') + (p.note ? ' · ' + esc(p.note) : '') + '</small></div></div></td>' +
           '<td><span class="share-pill">' + money(d.share) + '%</span></td>' +
           '<td class="amount pos">' + money(d.cut) + '</td>' +
@@ -5066,13 +5126,15 @@
       });
       if (!list.length) {
         html = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:26px">' +
-          (q ? 'لا يوجد شريك مطابق' : 'لا يوجد شركاء بعد — أضف أول شريك من النموذج أعلاه') + '</td></tr>';
+          (reviewOnly ? 'مفيش شركاء محتاجين مراجعة'
+            : q ? 'لا يوجد شريك مطابق' : 'لا يوجد شركاء بعد — أضف أول شريك من النموذج أعلاه') + '</td></tr>';
       }
       tbody.innerHTML = html;
     }
 
+    syncReviewFilterUI('partners', allPartners);
     var cnt = $('#partnersCount');
-    if (cnt) cnt.textContent = list.length + ' شريك';
+    if (cnt) cnt.textContent = list.length + ' شريك' + (reviewOnly ? ' (محتاج مراجعة)' : '');
 
     var t = partnerTotals();
     var pill = $('#sharePill');

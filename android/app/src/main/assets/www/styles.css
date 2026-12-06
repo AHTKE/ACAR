@@ -1665,6 +1665,13 @@ label.btn{cursor:pointer;user-select:none}
 .import-audit-list{margin:8px 0 0;padding-inline-start:18px;font-size:12.5px;line-height:1.9;color:var(--muted)}
 .import-audit-list li{list-style:disc}
 .import-audit-list li b{font-weight:700;color:inherit}
+/* بادج وفلتر «محتاج مراجعة» — سجلات الاستيراد اللي محتاجة استكمال */
+.review-filter{padding:6px 12px;font-size:12.5px;border-color:rgba(254,188,46,.45);background:rgba(254,188,46,.1);color:#fcd34d}
+.review-filter b{font-weight:800;margin-inline-start:4px}
+.review-filter:hover{background:rgba(254,188,46,.18);border-color:rgba(254,188,46,.7)}
+.review-filter.is-active{background:rgba(254,188,46,.24);border-color:#febc2e;color:#ffe6b0}
+.badge--review{display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:2px 8px;margin-inline-start:6px;
+  border-radius:999px;background:rgba(254,188,46,.18);border:1px solid rgba(254,188,46,.55);color:#fde68a;white-space:nowrap}
 
 /* ============================================================================
    DESIGN SYSTEM v2 — Elegant Minimal Enterprise
