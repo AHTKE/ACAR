@@ -21,7 +21,7 @@
     'name', 'phone', 'phone2', 'nationalId', 'address',
     'total', 'down', 'monthly', 'duration', 'dueDay',
     'startDate', 'status', 'paid', 'rest', 'amount', 'date', 'note',
-    'job', 'role', 'incoming', 'share', 'capital', 'withdrawals'
+    'job', 'role', 'incoming', 'share', 'capital', 'withdrawals', 'salary'
   ];
 
   var FIELD_LABELS = {
@@ -47,12 +47,13 @@
     incoming: 'قيمة المشتريات / التوريد',
     share: 'الحصة %',
     capital: 'رأس المال',
-    withdrawals: 'المسحوبات'
+    withdrawals: 'المسحوبات',
+    salary: 'الراتب / الأجر الشهري'
   };
 
   /* أنواع الأطراف اللي الملف ممكن يكون بيتكلم عنها. الملف بيتوزّع
      على القسم الصح حسب عنوانه/اسم الورقة/أعمدته. */
-  var ENTITY_LABELS = { customers: 'عملاء', suppliers: 'موردون', partners: 'شركاء' };
+  var ENTITY_LABELS = { customers: 'عملاء', suppliers: 'موردون', partners: 'شركاء', employees: 'موظفون' };
 
   /* كلمات العناوين — كل ما يتطابق مع أي واحدة منها يعتبر الحقل ده.
      الترتيب مهم: الأخص قبل الأعم (المبلغ المدفوع مقدم ≠ المدفوع الكلي). */
@@ -62,7 +63,9 @@
     { field: 'phone', words: ['رقم التلفون', 'رقم التليفون', 'التلفون', 'التليفون', 'الهاتف', 'الموبايل', 'الموبيل', 'المحمول', 'الجوال', 'جوال', 'رقم الهاتف', 'رقم الموبايل', 'رقم الموبيل', 'رقم الجوال', 'تليفون', 'تلفون', 'موبايل', 'موبيل', 'هاتف', 'اتصال', 'phone', 'mobile', 'mobile no', 'phone number', 'tel', 'telephone', 'whatsapp', 'contact'] },
     { field: 'address', words: ['العنوان', 'عنوان', 'المنطقه', 'المنطقة', 'المحافظه', 'المحافظة', 'المدينه', 'المدينة', 'الحي', 'address', 'location', 'city', 'region'] },
     { field: 'startDate', words: ['تاريخ البدء', 'تاريخ البدايه', 'تاريخ التعاقد', 'تاريخ العقد', 'تاريخ الاضافه', 'تاريخ التسجيل', 'تاريخ اول قسط', 'بدايه التعاقد', 'تاريخ الاشتراك', 'بدايه الاشتراك', 'start date', 'startdate', 'contract date', 'date of contract', 'start'] },
-    { field: 'dueDay', words: ['يوم التحصيل', 'يوم الدفع', 'يوم السداد', 'يوم القسط', 'يوم الاستحقاق', 'يوم الشهريه', 'due day', 'dueday', 'payment day', 'billing day'] },
+    { field: 'dueDay', words: ['يوم التحصيل', 'يوم الدفع', 'يوم السداد', 'يوم القسط', 'يوم الاستحقاق', 'يوم الشهريه', 'يوم الصرف', 'يوم الراتب', 'يوم المرتب', 'يوم الاستلام', 'اسلام الراتب', 'due day', 'dueday', 'payment day', 'billing day', 'pay day', 'payday', 'salary day'] },
+    /* الراتب خاص بالموظفين — قبل «الشهري» و«المبلغ» عشان ما يتلخبطوش */
+    { field: 'salary', words: ['الراتب الشهري', 'الراتب', 'راتب', 'المرتب الشهري', 'المرتب', 'مرتب', 'الأجر الشهري', 'الاجر', 'الأجر', 'salary', 'monthly salary', 'basic salary', 'wage', 'wages', 'payroll'] },
     { field: 'monthly', words: ['المبلغ الشهري', 'القيمه الشهريه', 'الشهري', 'القسط الشهري', 'قيمه القسط الشهري', 'قيمه القسط', 'المبلغ المستحق شهريا', 'القسط', 'قسط', 'الشهريه', 'الاستحقاق الشهري', 'monthly', 'monthly amount', 'installment amount', 'installment', 'emi'] },
     { field: 'duration', words: ['المده', 'مده السداد', 'مده التقسيط', 'عدد الشهور', 'عدد الاشهر', 'عدد الاقساط', 'الاقساط', 'الشهور', 'مده التعاقد', 'duration', 'no of months', 'months', 'installments count'] },
     { field: 'down', words: ['المقدم المدفوع', 'المقدم', 'مقدم', 'الدفعه المقدمه', 'دفعه مقدمه', 'اول دفعه', 'دفعه اولي', 'دفعه تحت الحساب', 'down payment', 'downpayment', 'initial payment', 'advance', 'deposit'] },
@@ -151,6 +154,7 @@
      بنجمع الأدلة ونرجّح، ومع أي شك بنرجع «عملاء» بثقة منخفضة
      والمستخدم يقدر يغيّرها من الواجهة قبل الحفظ. */
   var ENTITY_WORDS = {
+    employees: ['موظف', 'الموظف', 'موظفون', 'موظفين', 'الموظفون', 'الموظفين', 'عامل', 'العمال', 'طاقم العمل', 'كشف الرواتب', 'الرواتب', 'رواتب', 'employee', 'employees', 'staff', 'payroll'],
     suppliers: ['مورد', 'المورد', 'موردون', 'موردين', 'الموردون', 'الموردين', 'مشتريات', 'المشتريات', 'توريد', 'التوريد', 'التوريدات', 'حساب مورد', 'supplier', 'suppliers', 'vendor', 'vendors', 'purchase', 'purchases'],
     partners: ['شريك', 'الشريك', 'شركاء', 'الشركاء', 'شراكه', 'الشراكه', 'حصص', 'الحصص', 'مسحوبات', 'المسحوبات', 'راس المال', 'راسمال', 'partner', 'partners', 'shareholder', 'shareholders', 'equity'],
     customers: ['عميل', 'العميل', 'عملاء', 'العملاء', 'مشترك', 'المشترك', 'المشتركين', 'customer', 'customers', 'client', 'clients', 'subscriber', 'subscribers']
@@ -168,7 +172,7 @@
   }
 
   function detectEntity(rows, headerRow, headers, sheetName) {
-    var scores = { customers: 0, suppliers: 0, partners: 0 };
+    var scores = { customers: 0, suppliers: 0, partners: 0, employees: 0 };
     var signals = [];
     function add(entity, pts, why) {
       if (!pts) return;
@@ -207,9 +211,11 @@
     if (hf.share || hf.capital || hf.withdrawals) add('partners', 5, 'أعمدة حصص/رأس مال/مسحوبات');
     /* «المهنة/الوظيفة» موجودة عند العملاء كمان — مش دليل موردين. */
     if (hf.incoming) add('suppliers', 5, 'أعمدة مشتريات/توريد');
+    /* «الراتب» مش موجود في بيانات العملاء ولا الموردين — دليل موظفين قاطع */
+    if (hf.salary) add('employees', 5, 'عمود راتب شهري');
 
     var entity = 'customers', best = scores.customers;
-    ['suppliers', 'partners'].forEach(function (e) {
+    ['employees', 'suppliers', 'partners'].forEach(function (e) {
       if (scores[e] > best) { entity = e; best = scores[e]; }
     });
     if (scores.customers >= best) { entity = 'customers'; best = scores.customers; }
@@ -1002,7 +1008,7 @@
   }
 
   function entityScoreMap(text) {
-    var s = { customers: 0, suppliers: 0, partners: 0 };
+    var s = { customers: 0, suppliers: 0, partners: 0, employees: 0 };
     Object.keys(s).forEach(function (e) { s[e] = entityWordHits(text, ENTITY_WORDS[e]); });
     return s;
   }
@@ -1023,7 +1029,7 @@
       if (totalRowScore(text) >= 2) return { kind: 'total', text: text, reason: 'سطر إجمالي/تجميع' };
       var scores = entityScoreMap(text);
       var best = '', bs = 0;
-      ['suppliers', 'partners', 'customers'].forEach(function (e) {
+      ['employees', 'suppliers', 'partners', 'customers'].forEach(function (e) {
         if (scores[e] > bs) { best = e; bs = scores[e]; }
       });
       if (bs > 0) return { kind: 'section', entity: best, text: text, reason: 'عنوان قسم' };
@@ -1319,7 +1325,7 @@
   }
 
   /* حقول معناها «السطر ده استكمال لنفس الطرف اللي فوقه» (خلية اسم مدمجة) */
-  var ROW_DATA_FIELDS = ['total', 'monthly', 'down', 'paid', 'rest', 'amount', 'date', 'incoming', 'capital', 'withdrawals', 'share'];
+  var ROW_DATA_FIELDS = ['total', 'monthly', 'down', 'paid', 'rest', 'amount', 'date', 'incoming', 'capital', 'withdrawals', 'share', 'salary'];
 
   /* ---------- بناء السجلات لكتلة واحدة ---------- */
   function buildRecords(ctx) {
@@ -1494,6 +1500,21 @@
       };
     }
 
+    if (entity === 'employees') {
+      return {
+        name: cleanName(cell(row, mapping.name)),
+        phone: phoneValue(cell(row, mapping.phone)),
+        phone2: phoneValue(cell(row, mapping.phone2)),
+        nationalId: latinDigits(cell(row, mapping.nationalId)).replace(/\D/g, ''),
+        address: cell(row, mapping.address),
+        job: cell(row, mapping.job) || cell(row, mapping.role),
+        salary: toNumber(cell(row, mapping.salary != null && mapping.salary >= 0 ? mapping.salary : mapping.total)),
+        dueDay: Math.min(31, Math.max(0, Math.round(toNumber(cell(row, mapping.dueDay))))),
+        status: cell(row, mapping.status),
+        note: note
+      };
+    }
+
     if (mode === 'payments') {
       return {
         name: cleanName(cell(row, mapping.name)),
@@ -1607,7 +1628,7 @@
         }
       }
       if (mapping.name == null || mapping.name < 0) {
-        bw.push('مفيش عمود «اسم ' + (b.entity === 'suppliers' ? 'المورد' : b.entity === 'partners' ? 'الشريك' : 'العميل') +
+        bw.push('مفيش عمود «اسم ' + (b.entity === 'suppliers' ? 'المورد' : b.entity === 'partners' ? 'الشريك' : b.entity === 'employees' ? 'الموظف' : 'العميل') +
           '» اتعرّف عليه — اختاره بنفسك من قائمة الأعمدة تحت.');
       } else if (mode === 'customers' && b.entity === 'customers' && (mapping.phone == null || mapping.phone < 0)) {
         bw.push('مفيش عمود رقم هاتف — السجلات هتتطابق بالاسم بس، وممكن تتكرر لو الاسم مكتوب بصيغتين.');
@@ -1713,7 +1734,7 @@
       excluded: {},
       review: [],
       warnings: [],
-      recordsByEntity: { customers: [], suppliers: [], partners: [] }
+      recordsByEntity: { customers: [], suppliers: [], partners: [], employees: [] }
     };
     var list = Array.isArray(tables) ? tables : [];
     for (var si = 0; si < list.length; si++) {

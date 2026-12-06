@@ -105,13 +105,14 @@ ok('العنوان فوق الجدول كفاية', tres.entity === 'suppliers',
 ok('«الوارد» = مشتريات', tres.mapping.incoming === 2, JSON.stringify(tres.mapping));
 ok('«المدفوع له» = مدفوع', tres.mapping.paid === 3, JSON.stringify(tres.mapping));
 
-console.log('\n[8] ملف مش موردين ولا شركاء — يفضل عملاء (مش تصنيف غلط)');
+console.log('\n[8] ملف موظفين — يتصنّف موظفين مش عملاء');
 const emp = [
   'اسم الموظف,الوظيفة,الراتب,تاريخ التعيين',
   'خالد سامي,محاسب,9000,2024-03-01'
 ];
-const eres = Imp.analyze(emp);
-ok('اتصنّف عملاء افتراضيًا', eres.entity === 'customers', eres.entity);
+const eres = Imp.analyze(Imp.parseDelimited(emp.join('\n')));
+ok('اتصنّف موظفين', eres.entity === 'employees', eres.entity);
+ok('الراتب اتقرأ', eres.records[0] && Number(eres.records[0].salary) === 9000, eres.records[0] && eres.records[0].salary);
 
 console.log('\n[9] أدلة متعادلة — الأولوية للعملاء');
 const tie = [['العملاء والموردون'], ['الاسم', 'المبلغ'], ['شركة', '1000']];

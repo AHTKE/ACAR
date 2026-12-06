@@ -2355,3 +2355,22 @@ body{overflow-x:hidden}
 @media (prefers-reduced-motion:reduce){
   .mcell.is-selected,.month-card.is-selected{transition:none}
 }
+
+/* ===== الإشعار (toast): تباين واضح في الليل والنهار + إخفاء مضمون ===== */
+.toast{
+  color:#e7fbf2;border-color:rgba(52,211,153,.5);
+  background:linear-gradient(135deg,#161d2b,#10151f);
+}
+.toast .ico{color:#34d399}
+.toast.is-error{color:#fee2e2;border-color:rgba(248,113,113,.6);background:linear-gradient(135deg,#2a1416,#1d1012)}
+.toast.is-error .ico{color:#f87171}
+.toast.is-hidden{visibility:hidden;pointer-events:none;transform:translate(calc(50% + var(--tx,0px)),calc(150% + var(--ty,0px)))}
+[data-theme="light"] .toast{
+  background:#ffffff;color:#0b5d4f;border-color:rgba(5,150,105,.55);
+  box-shadow:0 16px 36px rgba(15,23,42,.22);
+}
+[data-theme="light"] .toast .ico{color:#047857}
+[data-theme="light"] .toast.is-error{background:#fff5f5;color:#991b1b;border-color:rgba(220,38,38,.55)}
+[data-theme="light"] .toast.is-error .ico{color:#dc2626}
+[data-theme="light"] .toast__x{background:#eef2f7;border-color:#cbd5e1;color:#0f172a}
+[data-theme="light"] .toast__x:hover{background:rgba(220,38,38,.12);border-color:rgba(220,38,38,.45);color:#991b1b}

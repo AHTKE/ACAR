@@ -3112,33 +3112,43 @@
 
   /* ---------- تنبيهات (قابلة للإغلاق بـ × والسحب للجنب) ---------- */
   var toastTimer = null;
-  function hideToast() {
+  var toastClosedMsg = '', toastClosedAt = 0;
+  /* الإخفاء مضمون: نشيل show ونضيف is-hidden (visibility:hidden) كمان،
+     عشان أي قاعدة CSS تانية أو ثيم مختلف ما يخلّيش الإشعار ظاهر بالغلط. */
+  function hideToast(manual) {
     var el = $('#toast');
     if (!el) return;
     clearTimeout(toastTimer);
-    el.classList.remove('show', 'is-dragging');
+    var span = el.querySelector('span');
+    if (manual) { toastClosedMsg = span ? span.textContent : ''; toastClosedAt = Date.now(); }
+    el.classList.remove('show', 'is-dragging', 'is-error');
+    el.classList.add('is-hidden');
     el.setAttribute('aria-hidden', 'true');
     el.style.setProperty('--tx', '0px');
     el.style.setProperty('--ty', '0px');
   }
-  var TOAST_MS = 15000;   /* الإشعار يختفي لوحده بعد 15 ثانية */
+  var TOAST_MS = 10000;   /* الإشعار يختفي لوحده بعد 10 ثواني */
   function toast(msg, isError) {
     var el = $('#toast');
     if (!el) return;
     var span = el.querySelector('span');
+    /* لو المستخدم قفل نفس الرسالة بنفسه دلوقتي، ما نرجّعهاش تاني فوراً
+       (كان بيحصل إن زر × يقفلها ويرجع يعرضها نفس الحدث) */
+    if (msg === toastClosedMsg && Date.now() - toastClosedAt < 900) return;
     var showing = el.classList.contains('show');
     var same = showing && span && span.textContent === msg;
     if (span) span.textContent = msg;
-    el.style.borderColor = isError ? 'rgba(248,113,113,.5)' : 'rgba(52,211,153,.45)';
-    el.style.color = isError ? '#fecaca' : '#d1fae5';
+    /* الألوان من CSS حسب الثيم (ليل/نهار) — مش inline، عشان التباين يفضل واضح */
+    if (isError) el.classList.add('is-error'); else el.classList.remove('is-error');
+    el.classList.remove('is-hidden');
     el.style.setProperty('--tx', '0px');
     el.style.setProperty('--ty', '0px');
     el.classList.add('show');
     el.setAttribute('aria-hidden', 'false');
-    /* نفس الرسالة وهي ظاهرة ما بتجدّدش العدّاد — عشان تختفي بعد 15ث مهما اتكررت */
+    /* نفس الرسالة وهي ظاهرة ما بتجدّدش العدّاد — عشان تختفي بعد 10ث مهما اتكررت */
     if (!same) {
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(hideToast, TOAST_MS);
+      toastTimer = setTimeout(function () { hideToast(false); }, TOAST_MS);
     }
   }
   /* متاحة للمكوّنات المستقلة (بوابة الدخول، فترة التصدير) */
@@ -3151,7 +3161,7 @@
     function closeToast(e) {
       if (e && e.preventDefault) e.preventDefault();
       if (e && e.stopPropagation) e.stopPropagation();
-      hideToast();
+      hideToast(true);
     }
     if (close) {
       close.addEventListener('click', closeToast);
@@ -3165,7 +3175,7 @@
     el.addEventListener('click', function (e) {
       if (e.target.closest('#toastClose, .toast__x')) { closeToast(e); return; }
       if (el.dataset.dragged === '1') { el.dataset.dragged = ''; return; }
-      hideToast();
+      hideToast(false);
     });
     var startX = 0, startY = 0, tx = 0, ty = 0, dragging = false;
     el.addEventListener('pointerdown', function (e) {
@@ -3189,7 +3199,7 @@
       /* سحب بعيد = إخفاء، وإلا يرجع مكانه */
       var far = Math.abs(tx) > 140 || Math.abs(ty) > 140;
       if (far) {
-        hideToast();
+        hideToast(false);
         tx = 0; ty = 0;
         el.style.setProperty('--tx', '0px');
         el.style.setProperty('--ty', '0px');
@@ -3210,13 +3220,13 @@
       if (!t || !t.closest || !t.closest('#toastClose, .toast__x')) return;
       if (e.preventDefault) e.preventDefault();
       if (e.stopImmediatePropagation) e.stopImmediatePropagation();
-      hideToast();
+      hideToast(true);
     }
     document.addEventListener('click', captureClose, true);
     document.addEventListener('pointerup', captureClose, true);
     document.addEventListener('touchend', captureClose, true);
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') hideToast();
+      if (e.key === 'Escape') hideToast(true);
     });
   })();
 
@@ -8250,8 +8260,10 @@
     /* نعيد بناء الأقسام المعروضة */
     try {
       renderHomeStats();
-      if (typeof renderCustomers === 'function') renderCustomers($('#custSearch') ? $('#custSearch').value : '');
+      if (typeof renderCustomers === 'function') renderCustomers($('#customerSearch') ? $('#customerSearch').value : '');
       if (typeof renderSuppliers === 'function') renderSuppliers($('#supplierSearch') ? $('#supplierSearch').value : '');
+      /* الموظفون بيتعرضوا من employees.js — لازم يتحدّثوا بعد أي استيراد */
+      try { if (window.EmployeesUI && window.EmployeesUI.render) window.EmployeesUI.render(); } catch (eEmp) {}
       renderLedger(); renderLedgerSummary();
       renderPartners(); renderAssociations();
       renderCollection(colFilter()); renderCollectionSummary();
@@ -10104,8 +10116,10 @@
   function refreshAllViews() {
     try {
       renderHomeStats();
-      if (typeof renderCustomers === 'function') renderCustomers($('#custSearch') ? $('#custSearch').value : '');
+      if (typeof renderCustomers === 'function') renderCustomers($('#customerSearch') ? $('#customerSearch').value : '');
       if (typeof renderSuppliers === 'function') renderSuppliers($('#supplierSearch') ? $('#supplierSearch').value : '');
+      /* الموظفون بيتعرضوا من employees.js — لازم يتحدّثوا بعد أي استيراد */
+      try { if (window.EmployeesUI && window.EmployeesUI.render) window.EmployeesUI.render(); } catch (eEmp) {}
       renderLedger(); renderLedgerSummary();
       renderPartners(); renderAssociations();
       renderCollection(colFilter()); renderCollectionSummary();
@@ -11003,6 +11017,23 @@
       return out;
     }
 
+    if (entity === 'employees') {
+      var emps = getEmployeesForImport();
+      var emidx = importIndex(emps);
+      records.forEach(function (r) {
+        var found = importFind(emidx, r);
+        if (found) { mergeImportedEmployee(found, r); out.merged++; }
+        else {
+          var entry = buildImportedEmployee(r);
+          emps.push(entry);
+          emidx.add(entry);
+          out.created++;
+        }
+      });
+      if (out.created || out.merged) saveEmployeesForImport(emps);
+      return out;
+    }
+
     /* عملاء */
     var list = getCustomers();
     var idx = importIndex(list);
@@ -11034,6 +11065,59 @@
     return out;
   }
 
+  /* ---------- الموظفون: القراءة والحفظ من نفس مكان employees.js ----------
+     employees.js بيعرّف EmployeesData عالميًا — نستخدمه لو موجود عشان
+     نضمن نفس الشكل (id, transactions, custom…) ونفس الحفظ الآمن. */
+  function getEmployeesForImport() {
+    try {
+      if (window.EmployeesData && typeof window.EmployeesData.getEmployees === 'function') return window.EmployeesData.getEmployees();
+    } catch (e) {}
+    return getEmployees();
+  }
+
+  function saveEmployeesForImport(list) {
+    try {
+      if (window.EmployeesData && typeof window.EmployeesData.saveEmployees === 'function') {
+        window.EmployeesData.saveEmployees(list);
+        return;
+      }
+    } catch (e) {}
+    putRaw(KEY_EMPLOYEES, JSON.stringify(list || []));
+  }
+
+  function employeeUid() {
+    return 'emp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  function buildImportedEmployee(r) {
+    return {
+      id: employeeUid(),
+      name: r.name,
+      phone: r.phone || '',
+      job: r.job || r.role || '',
+      address: r.address || '',
+      status: r.status || 'على رأس العمل',
+      notes: r.note || '',
+      salary: importRound2(r.salary),
+      payDay: Math.min(31, Math.max(0, Number(r.dueDay || 0))),
+      custom: {},
+      needsReview: !!r.needsReview,
+      transactions: []
+    };
+  }
+
+  function mergeImportedEmployee(e, r) {
+    if (r.needsReview) e.needsReview = true;
+    if (!e.phone && r.phone) e.phone = r.phone;
+    if (!e.job && (r.job || r.role)) e.job = r.job || r.role;
+    if (!e.address && r.address) e.address = r.address;
+    if (!(Number(e.salary || 0) > 0) && Number(r.salary || 0) > 0) e.salary = importRound2(r.salary);
+    if (!Number(e.payDay || 0) && Number(r.dueDay || 0)) e.payDay = Math.min(31, Math.max(0, Number(r.dueDay || 0)));
+    if (!e.status && r.status) e.status = r.status;
+    if (r.note && e.notes !== r.note) e.notes = e.notes ? e.notes + ' — ' + r.note : r.note;
+    if (!Array.isArray(e.transactions)) e.transactions = [];
+  }
+
   /* تطبيق تحليل كامل: كل كتلة (قسم) جوه الملف بتتحول لقسمها الصح */
   function importApplyAnalysis(analysis) {
     var out = { entity: 'mixed', created: 0, merged: 0, pays: 0, unmatched: 0, dupPays: 0, names: [], parts: {}, reviewImported: 0 };
@@ -11054,7 +11138,7 @@
   /* سطور «قائمة المراجعة» مش بتترمي: لو المستخدم طلب إضافتها بتتحفظ
      باسم مؤقت من الرقم أو رقم الصف وتفضل ظاهرة للمراجعة بعد كده. */
   function importReviewRecords(analysis) {
-    var groups = { customers: [], suppliers: [], partners: [] };
+    var groups = { customers: [], suppliers: [], partners: [], employees: [] };
     (analysis && analysis.review || []).forEach(function (item) {
       if (!item || item.included || !item.record) return;
       var rec = item.record;
@@ -11063,7 +11147,8 @@
       if (item.raw) reason += ' — ' + String(item.raw).slice(0, 120);
       rec.note = rec.note ? rec.note + ' — ' + reason : reason;
       rec.needsReview = true;
-      var ent = item.entity === 'suppliers' || item.entity === 'partners' ? item.entity : 'customers';
+      var ent = item.entity === 'suppliers' || item.entity === 'partners' || item.entity === 'employees'
+        ? item.entity : 'customers';
       groups[ent].push(rec);
     });
     var out = { created: 0, merged: 0, pays: 0, unmatched: 0, dupPays: 0, names: [], parts: {} };
@@ -11089,7 +11174,10 @@
       var ent = b.entity || 'customers';
       if (!res.byEntity[ent]) res.byEntity[ent] = { created: 0, merged: 0, pays: 0, unmatched: 0, total: 0 };
       var agg = res.byEntity[ent];
-      var list = ent === 'suppliers' ? getSuppliers() : ent === 'partners' ? getPartners() : getCustomers();
+      var list = ent === 'suppliers' ? getSuppliers()
+        : ent === 'partners' ? getPartners()
+        : ent === 'employees' ? getEmployeesForImport()
+        : getCustomers();
       var idx = importIndex(list);
       (b.records || []).forEach(function (r) {
         res.total++; agg.total++;
@@ -11230,6 +11318,11 @@
     return mapping;
   }
 
+  /* أسماء الأقسام بحروف عربية للاستخدام في الرسائل */
+  function importEntityNoun(ent) {
+    return ent === 'suppliers' ? 'مورد' : ent === 'partners' ? 'شريك' : ent === 'employees' ? 'موظف' : 'عميل';
+  }
+
   function importFieldOptions(selected) {
     var html = '<option value="">— تجاهل —</option>';
     NizamImport.FIELDS.forEach(function (f) {
@@ -11288,6 +11381,7 @@
       '<option value="customers"' + (st.entityOverride === 'customers' ? ' selected' : '') + '>عملاء</option>' +
       '<option value="suppliers"' + (st.entityOverride === 'suppliers' ? ' selected' : '') + '>موردون</option>' +
       '<option value="partners"' + (st.entityOverride === 'partners' ? ' selected' : '') + '>شركاء</option>' +
+      '<option value="employees"' + (st.entityOverride === 'employees' ? ' selected' : '') + '>موظفون</option>' +
       '</select></label>';
 
     var entityNote = ent === 'customers'
@@ -11296,7 +11390,8 @@
         (analysis.entitySignals && analysis.entitySignals.length ? ' (' + esc(analysis.entitySignals.slice(0, 2).join('، ')) + ')' : '') +
         ' — السجلات دي هتتحفظ في قسم «' + esc(NizamImport.ENTITY_LABELS[ent]) + '» مش قسم العملاء. غيّر النوع من القائمة لو مش صح.</p>';
 
-    var mapHtml = analysis.headers.map(function (h, i) {
+    var mapHtml = '<p class="import-note import-map__label">ربط أعمدة الملف بحقول التطبيق — غيّر أي ربط غلط من القوائم دي:</p>' +
+      analysis.headers.map(function (h, i) {
       var conf = analysis.confidence && analysis.confidence[st.colFields[i]];
       var approx = conf != null && conf < 0.75 ? ' <b title="اتعرّف عليه من نوع البيانات — راجعه">≈ تقريبي</b>' : '';
       return '<label class="field"><span>عمود ' + (i + 1) + (String(h || '').trim() ? ': ' + esc(h) : ' — بدون عنوان') + approx + '</span>' +
@@ -11307,7 +11402,9 @@
       ? ['name', 'phone', 'address', 'job', 'total', 'paid', 'rest', 'date', 'note']
       : ent === 'partners'
         ? ['name', 'phone', 'role', 'share', 'capital', 'withdrawals', 'note']
-        : ['name', 'phone', 'total', 'down', 'monthly', 'duration', 'dueDay', 'startDate', 'paid', 'rest', 'date', 'amount', 'note', 'status', 'address'];
+        : ent === 'employees'
+          ? ['name', 'phone', 'job', 'salary', 'dueDay', 'status', 'address', 'note']
+          : ['name', 'phone', 'total', 'down', 'monthly', 'duration', 'dueDay', 'startDate', 'paid', 'rest', 'date', 'amount', 'note', 'status', 'address'];
     var showFields = fieldOrder.filter(function (f) { return mapping[f] != null && mapping[f] >= 0; });
     var previewRows = analysis.records.slice(0, 10).map(function (r, i) {
       return '<tr><td>' + (i + 1) + '</td>' + showFields.map(function (f) {
@@ -11325,21 +11422,19 @@
         (mappedLabels.length ? ' الأعمدة المربوطة حاليًا: ' + esc(mappedLabels.join('، ')) + '.' : ' مفيش أي عمود اتعرّف عليه.') +
         ' لو ده ملف PDF قد يكون صورة ممسوحة (مش نص) — حوّله لـ Excel.</p>';
 
-    var chips = '<div class="import-summary">' +
-      (ent === 'suppliers'
-        ? '<span class="import-chip import-chip--in"><b>' + created + '</b> مورد جديد</span>' +
-          '<span class="import-chip import-chip--warn"><b>' + merged + '</b> مورد موجود هيتم دمج حركاته</span>'
-        : ent === 'partners'
-          ? '<span class="import-chip import-chip--in"><b>' + created + '</b> شريك جديد</span>' +
-            '<span class="import-chip import-chip--warn"><b>' + merged + '</b> شريك موجود هيتم تحديث بياناته</span>'
-          : (analysis.mode === 'payments'
-            ? '<span class="import-chip import-chip--in"><b>' + pays + '</b> دفعة هتتضاف لعملاء موجودين</span>' +
-              '<span class="import-chip import-chip--out"><b>' + unmatched + '</b> دفعة لعملاء غير موجودين (هتتجاهل)</span>'
-            : '<span class="import-chip import-chip--in"><b>' + created + '</b> عميل جديد</span>' +
-              '<span class="import-chip import-chip--warn"><b>' + merged + '</b> عميل موجود هيتم دمج بياناته</span>' +
-              '<span class="import-chip import-chip--in"><b>' + distributed + '</b> دفعة قديمة هتتوزع على شهورها</span>')) +
-      '<span class="import-chip"><b>' + analysis.skipped + '</b> صف متجاهل (بدون اسم أو مكرر)</span>' +
-      '<span class="import-chip"><b>' + analysis.records.length + '</b> صف صالح</span>' +
+    var noun = importEntityNoun(ent);
+    var chipsInner = '';
+    if (ent === 'customers' && analysis.mode === 'payments') {
+      chipsInner = '<span class="import-chip import-chip--in"><b>' + pays + '</b> دفعة هتتضاف لعملاء موجودين</span>' +
+        '<span class="import-chip import-chip--out"><b>' + unmatched + '</b> دفعة لعملاء غير موجودين (هتتجاهل)</span>';
+    } else {
+      chipsInner = '<span class="import-chip import-chip--in"><b>' + created + '</b> ' + noun + ' جديد</span>' +
+        '<span class="import-chip import-chip--warn"><b>' + merged + '</b> ' + noun + ' موجود هيتم دمج بياناته</span>' +
+        (ent === 'customers' && distributed ? '<span class="import-chip import-chip--in"><b>' + distributed + '</b> دفعة قديمة هتتوزع على شهورها</span>' : '');
+    }
+    var chips = '<div class="import-summary">' + chipsInner +
+      '<span class="import-chip"><b>' + analysis.skipped + '</b> صف مستبعد (عنوان/إجمالي/مكرر)</span>' +
+      '<span class="import-chip"><b>' + counts.total + '</b> صف صالح</span>' +
       '<span class="import-chip"><b>' + mappedLabels.length + '</b> عمود اتعرف عليه</span>' +
       '</div>';
 
@@ -11387,7 +11482,9 @@
           ? 'وضع الموردين: كل صف بيتحول لحركة في كشف حساب المورد — «مشتريات» بقيمة التعاقد/التوريد و«مدفوع» بالمبلغ المسدد، والباقي بيتحسب تلقائي. المورد الموجود بنفس الهاتف أو الاسم هيتم دمج حركاته بدل تكراره. '
             : ent === 'partners'
               ? 'وضع الشركاء: كل صف بيتحول لشريك بحصته ورأس ماله ومسحوباته. الشريك الموجود بنفس الاسم هيتم تحديث بياناته بدل تكراره. '
-              : (analysis.mode === 'payments'
+              : ent === 'employees'
+                ? 'وضع الموظفين: كل صف بيتحول لموظف براتبه ويوم صرفه ومهنته وحالته. الموظف الموجود بنفس الهاتف أو الاسم هيتم استكمال بياناته الناقصة بدل تكراره — والحركات (مرتب/سلفة/مكافأة) بتتسجل من قسم الموظفين. '
+                : (analysis.mode === 'payments'
                 ? 'وضع الدفعات: كل صف بيتضاف كدفعة بعميل موجود بنفس رقم الهاتف (أو الاسم لو مفيش رقم) — والعميل غير الموجود مش هيتعمل لوحده من دفعة. '
                 : 'وضع العملاء: العميل الموجود بنفس رقم الهاتف (أو الاسم لو مفيش رقم) هيتم استكمال بياناته الناقصة بدل تكراره. ' +
                   'والمبلغ المدفوع القديم بيتوزع على شهوره بدءًا من «تاريخ البدء» ويوم التحصيل، عشان حالة الشهور تطلع مضبوطة. ')) +
@@ -11437,7 +11534,7 @@
     if (out.unmatched) rows.push('<li>دفعات لأطراف غير موجودة: <b>' + out.unmatched + '</b></li>');
     if (out.dupPays) rows.push('<li>سجلات مكررة اتجاهلت: <b>' + out.dupPays + '</b></li>');
 
-    var nouns = { 'عملاء': 'عميل', 'موردون': 'مورد', 'شركاء': 'شريك' };
+    var nouns = { 'عملاء': 'عميل', 'موردون': 'مورد', 'شركاء': 'شريك', 'موظفون': 'موظف' };
     var head = Object.keys(out.parts || {}).map(function (k) {
       var p = out.parts[k] || {};
       var bits = [];
@@ -12485,7 +12582,7 @@
       guardHistoryPush('قبل الاستعادة اليدوية');
       try {
         renderHomeStats();
-        if (typeof renderCustomers === 'function') renderCustomers($('#custSearch') ? $('#custSearch').value : '');
+        if (typeof renderCustomers === 'function') renderCustomers($('#customerSearch') ? $('#customerSearch').value : '');
         if (typeof renderSuppliers === 'function') renderSuppliers($('#supplierSearch') ? $('#supplierSearch').value : '');
         renderLedger(); renderLedgerSummary(); renderPartners(); renderAssociations();
         renderDataSafety();
@@ -12499,7 +12596,7 @@
       var m = restoreHistoryAt(i);
       try {
         renderHomeStats();
-        if (typeof renderCustomers === 'function') renderCustomers($('#custSearch') ? $('#custSearch').value : '');
+        if (typeof renderCustomers === 'function') renderCustomers($('#customerSearch') ? $('#customerSearch').value : '');
         renderLedger(); renderLedgerSummary(); renderPartners(); renderAssociations();
         renderDataSafety();
       } catch (e3) {}

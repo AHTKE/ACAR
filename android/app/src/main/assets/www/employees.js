@@ -84,6 +84,9 @@
 
   var state = { q: '', editId: '', openId: '', customSeed: 0 };
 
+  /* تمييز الموظف المستورد اللي لسه محتاج استكمال بيانات */
+  function needsReview(e) { return !!(e && (e.needsReview === true || e.needsReview)); }
+
   function monthDueDate(e, base) {
     if (!(e.salary > 0) || !e.payDay) return '';
     var d = base ? new Date(base) : new Date();
@@ -349,7 +352,8 @@
         var s = salaryInfo(e);
         return '<tr>' +
           '<td>' + (i + 1) + '</td>' +
-          '<td><button type="button" class="link-btn" data-emp-open="' + esc(e.id) + '">' + esc(e.name || 'بدون اسم') + '</button></td>' +
+          '<td><button type="button" class="link-btn" data-emp-open="' + esc(e.id) + '">' + esc(e.name || 'بدون اسم') + '</button>' +
+            (e.needsReview ? ' <span class="badge badge--review" title="موظف مستورد محتاج استكمال بيانات">محتاج مراجعة</span>' : '') + '</td>' +
           '<td>' + esc(e.phone || '—') + '</td>' +
           '<td>' + esc(e.job || '—') + '</td>' +
           '<td class="amount">' + money(e.salary) + '</td>' +
@@ -376,6 +380,8 @@
     return getEmployees().filter(function (e) { return e.id === id; })[0] || null;
   }
   function updateEmployee(emp) {
+    /* أي حفظ يدوي من النموذج = المستخدم راجع البيانات، فالعلامة تتشال */
+    if (emp) emp.needsReview = false;
     var list = getEmployees();
     var i = list.map(function (e) { return e.id; }).indexOf(emp.id);
     if (i > -1) list[i] = emp; else list.unshift(emp);
